@@ -1,0 +1,611 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Xml.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using System.Runtime.InteropServices;
+using F=System.Windows.Forms;
+using D=System.Drawing;
+
+public class Box {
+ public string Title="Meus atalhos", Color="#192538";
+ public double X,Y,W=360,H=246,Radius=18,Idle=5,Active=90;
+ public bool Hide=true, Locked=false, Labels=true, Motion=true, Outline=true;
+ public double IconSize=36, TitleSize=15, Delay=280;
+ public double TitleIdle=100, TitleActive=100;
+ public int Mode=0;
+ public int TitlePosition=0;
+ public bool Leftward=false, Upward=false;
+ public double Bar=164;
+ public int DurationMs;
+ public void Move(int from,int to){
+  string path=Files[from];Files.RemoveAt(from);Files.Insert(to,path);
+ }
+ public Box Clone(){return (Box)MemberwiseClone();}
+ public Box StyledLike(Box source){
+  var copy=source.Clone();
+  copy.Title=Title;copy.Files=Files;
+  copy.X=X;copy.Y=Y;copy.W=W;copy.H=H;
+  return copy;
+ }
+ public List<string> Files=new List<string>();
+ public int Add(IEnumerable<string> paths){
+  int count=0;
+  foreach(string src in paths){
+   if(!File.Exists(src)&&!Directory.Exists(src))continue;
+   try{
+    string path=Store.Import(src);
+    if(!Files.Contains(path,StringComparer.OrdinalIgnoreCase)){Files.Add(path);count++;}
+   }catch(Exception e){MessageBox.Show("Não foi possível guardar o atalho. Mantenha o original.\n"+e.Message,"Nicho");}
+  }
+  return count;
+ }
+}
+partial class Program {
+ public static List<Box> boxes=new List<Box>();
+ static List<PanelWindow> windows=new List<PanelWindow>();
+ static string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Nicho");
+ public static string DataFolder {get{return folder;}}
+ static string config {get{return Path.Combine(folder,"caixas.xml");}}
+ static XmlSerializer xml=new XmlSerializer(typeof(List<Box>));
+ static F.NotifyIcon tray;
+ static Application app;
+ static System.Threading.Mutex mutex;
+ static System.Threading.EventWaitHandle wake;
+ static System.Threading.EventWaitHandle newBox;
+ static bool warned;
+ static void Load(){
+  using(var file=File.OpenRead(config)) boxes=(List<Box>)xml.Deserialize(file);
+ }
+ public static void Save(){
+  try{
+   Directory.CreateDirectory(folder);
+   using(var file=File.Create(config+".tmp")) xml.Serialize(file,boxes);
+   if(File.Exists(config)) File.Replace(config+".tmp",config,config+".bak");
+   else File.Move(config+".tmp",config);
+   warned=false;
+  }catch(Exception e){if(!warned){warned=true;MessageBox.Show("Não foi possível salvar as caixas.\n"+e.Message,"Nicho");}}
+ }
+ public static void Remove(PanelWindow w,Box b){
+  if(MessageBox.Show("Excluir a caixa “"+b.Title+"”? Os arquivos originais serão mantidos.","Nicho",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+  windows.Remove(w);boxes.Remove(b);w.Close();Save();
+  if(windows.Count==0) tray.ShowBalloonTip(3500,"Nicho","Clique duas vezes aqui para criar uma caixa.",F.ToolTipIcon.Info);
+ }
+ static PanelWindow Open(Box b){
+  var w=new PanelWindow(b);windows.Add(w);w.Show();w.Bottom();return w;
+ }
+ public static void SaveStyle(Box original,Box style,bool all){
+  int index=boxes.IndexOf(original);
+  boxes[index]=style;
+  if(all)for(int i=0;i<boxes.Count;i++){
+   if(i==index)continue;
+   boxes[i]=boxes[i].StyledLike(style);
+   windows[i].ApplyStyle(boxes[i]);
+  }
+  Save();
+ }
+ public static void Create(){
+  var a=SystemParameters.WorkArea;
+  var b=new Box{X=a.Right-400,Y=a.Top+60};
+  for(int i=0;i<80 && boxes.Any(o=>Math.Abs(o.X-b.X)<340&&Math.Abs(o.Y-b.Y)<230);i++){
+   b.Y+=266;if(b.Y+250>a.Bottom){b.Y=a.Top+60;b.X-=380;}
+   if(b.X<a.Left){b.X=a.Right-440;b.Y=a.Top+100;break;}
+  }
+  boxes.Add(b);var w=Open(b);Save();w.Peek();
+ }
+ static void OnUI(Action a){app.Dispatcher.BeginInvoke(a);}
+ static void Reveal(){if(windows.Count==0)Create();else foreach(var w in windows) w.Peek();}
+ [STAThread] static void Main(string[] args){
+  app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+  if(args.Contains("--test")){Test();return;}
+  bool createRequested=args.Contains("--new-box");
+  AppDomain.CurrentDomain.UnhandledException+=(s,e)=>{try{File.AppendAllText(Path.Combine(folder,"erro.log"),DateTime.Now+" "+e.ExceptionObject+Environment.NewLine);}catch{}};
+
+  bool first;
+  try{
+  mutex=new System.Threading.Mutex(true,@"Local\NichoDesktop",out first);
+  wake=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\NichoReveal");
+  newBox=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\NichoNewBox");
+  if(!first){(createRequested?newBox:wake).Set();return;}
+  }catch(UnauthorizedAccessException){MessageBox.Show("O Nicho já está aberto em outro nível de permissão. Use o ícone perto do relógio.","Nicho");return;}
+  bool existing=File.Exists(config);
+  if(existing)try{Load();}catch(Exception e){MessageBox.Show("Não foi possível abrir "+config+"\n"+e.Message,"Nicho");return;}
+  if(!MigrateShortcuts())return;
+  RunDesktop(existing,createRequested);
+ }
+ static bool MigrateShortcuts(){
+  bool migrated=false;
+  foreach(var box in boxes)for(int i=0;i<box.Files.Count;i++){
+   string src=box.Files[i];
+   try{string copy=Store.Import(src);if(copy!=src){box.Files[i]=copy;migrated=true;}}
+   catch(Exception e){MessageBox.Show("Mantenha o original de "+src+"\n"+e.Message,"Nicho");}
+  }
+  if(migrated){
+   try{
+    string backups=Directory.CreateDirectory(Path.Combine(folder,"Backups")).FullName;
+    File.Copy(config,Path.Combine(backups,"antes-migracao-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".xml"));
+   }catch(Exception e){MessageBox.Show("Não foi possível criar o backup. Os dados originais foram mantidos.\n"+e.Message,"Nicho");return false;}
+   Save();
+   if(warned)return false;
+  }
+  return true;
+ }
+ static void RunDesktop(bool existing,bool createRequested){
+  var menu=new F.ContextMenuStrip();
+  menu.Items.Add("Nova caixa",null,delegate{OnUI(Create);});
+  menu.Items.Add("Mostrar caixas por 5 segundos",null,delegate{OnUI(Reveal);});
+  menu.Items.Add("Trazer caixas ao monitor principal",null,delegate{OnUI(delegate{
+   int i=0;foreach(var w in windows)w.Recover(i++);
+   Save();
+  });});
+  Startup.Add(menu);
+  menu.Items.Add("Sair",null,delegate{OnUI(delegate{Save();app.Shutdown();});});
+  tray=new F.NotifyIcon{Icon=D.Icon.ExtractAssociatedIcon(F.Application.ExecutablePath),Text="Nicho • Duplo clique para criar uma caixa",ContextMenuStrip=menu,Visible=true};
+  tray.DoubleClick+=delegate{OnUI(Create);};
+  foreach(var b in boxes)Open(b);
+  if(!existing||createRequested)Create();else if(!Environment.GetCommandLineArgs().Contains("--startup"))Reveal();
+  var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
+  timer.Tick+=delegate{
+   if(wake.WaitOne(0)) Reveal();
+   if(newBox.WaitOne(0)) Create();
+   foreach(var w in windows.ToArray())w.Tick();
+  };timer.Start();
+  app.SessionEnding+=delegate{Save();};
+  var hook=SetWinEventHook(3,3,IntPtr.Zero,OnForeground,0,0,2);
+  try{app.Run();}finally{if(hook!=IntPtr.Zero)UnhookWinEvent(hook);tray.Dispose();mutex.ReleaseMutex();}
+ }
+ static void Test(){
+  folder=Path.Combine(Path.GetTempPath(),"Nicho-"+Guid.NewGuid());
+  var b=new Box{Title="Música & ação",X=-600,Y=60};
+  Store.Check(folder);
+  string exe=F.Application.ExecutablePath;
+  if(b.Add(new[]{exe,exe,Path.GetDirectoryName(exe),"inexistente"})!=2)throw new Exception("add");
+  boxes.Add(b);Save();b.Move(0,1);b.Radius=28;Save();Load();if(boxes[0].Files[1]!=exe)throw new Exception("persist order");
+  if(boxes[0].Files.Count!=2||boxes[0].Title!=b.Title||boxes[0].Radius!=28)throw new Exception("save");
+  var other=new Box{Title="Outra",X=400,Y=70,W=142,H=436,Color="#334455"};
+  other.Files.Add(exe);boxes.Add(other);
+  var w=Open(boxes[0]);var second=Open(other);
+  w.Peek();w.UpdateLayout();w.Tick();w.Check();
+  if(boxes[1]!=other||other.Color!="#334455")throw new Exception("single save");
+  var style=boxes[0].Clone();style.Mode=2;style.TitlePosition=1;style.Locked=true;style.Delay=640;
+  SaveStyle(boxes[0],style,true);Load();
+  var target=boxes[1];
+  if(target.Color!=style.Color||target.Mode!=2||target.TitlePosition!=1||!target.Locked||target.Delay!=640||
+     target.Title!=other.Title||target.X!=other.X||target.Y!=other.Y||target.W!=142||target.H!=436||
+     target.Files.Count!=1||target.Files[0]!=exe)throw new Exception("apply all");
+  second.Close();w.Close();
+  string original=Path.Combine(folder,"Atalho antigo.url");
+  File.WriteAllText(original,"[InternetShortcut]\r\nURL=https://example.com/");
+  boxes[0].Files.Add(original);Save();
+  if(!MigrateShortcuts())throw new Exception("migration");
+  Load();
+  var moved=boxes[0].Files.Last();
+  if(!File.Exists(original)||!moved.StartsWith(Path.Combine(folder,"Atalhos")+Path.DirectorySeparatorChar)||File.ReadAllText(moved)!=File.ReadAllText(original))throw new Exception("shortcut copy");
+  File.Delete(original);
+  if(!MigrateShortcuts()||Directory.GetFiles(Path.Combine(folder,"Backups")).Length!=1||!File.Exists(moved))throw new Exception("migration repeat");
+  File.Delete(moved);Directory.Delete(Path.GetDirectoryName(moved));Directory.Delete(Path.Combine(folder,"Atalhos"));
+  File.Delete(Directory.GetFiles(Path.Combine(folder,"Backups")).Single());Directory.Delete(Path.Combine(folder,"Backups"));
+  foreach(string png in Directory.GetFiles(folder,"*.png"))File.Delete(png);
+  File.Delete(config);File.Delete(config+".bak");Directory.Delete(folder);
+  Environment.Exit(0);
+ }
+}
+partial class PanelWindow:Window {
+ Box b;
+ Border surface=new Border();
+ Grid content=new Grid();
+ TextBlock caption=new TextBlock();
+ WrapPanel tiles=new WrapPanel();
+ TextBlock empty=new TextBlock{Text="Arraste arquivos ou pastas para cá\nou clique em + para escolher",TextAlignment=TextAlignment.Center,VerticalAlignment=VerticalAlignment.Center,FontSize=14,LineHeight=23,Opacity=.85};
+ DockPanel header=new DockPanel{Background=Brushes.Transparent};
+ ScrollViewer scroll;
+ bool resizing,external;
+ IntPtr hwnd;
+ DateTime until;
+ bool shown,editing,dragging;
+ Point start;
+ double ox,oy;
+ ContextMenu popup;
+ [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
+ [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h,int index);
+ [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h,int index,int value);
+ [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+ [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h,int mode);
+ [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,System.Text.StringBuilder s,int n);
+ [DllImport("shell32.dll",CharSet=CharSet.Unicode)] static extern IntPtr SHGetFileInfo(string file,uint attr,out Info info,uint size,uint flags);
+ [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
+ [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct Info{
+  public IntPtr icon;public int index;public uint attributes;
+  [MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)]public string name;
+  [MarshalAs(UnmanagedType.ByValTStr,SizeConst=80)]public string type;
+ }
+ public void Check(){
+  ShowWindow(hwnd,0);RestoreDesktop();if(!IsWindowVisible(hwnd))throw new Exception("restore");if(tiles.Children.Count!=2||caption.Text!=b.Title)throw new Exception("layout");
+  Display(false,true);
+  UpdateLayout();Capture((FrameworkElement)Content,"gaveta.png");if(Height!=46||caption.Opacity!=1)throw new Exception("drawer");
+  Display(true,true);UpdateLayout();
+  if(Height!=b.H)throw new Exception("height");
+  var render=new System.Windows.Media.Imaging.RenderTargetBitmap((int)Width,(int)Height,96,96,PixelFormats.Pbgra32);
+  render.Render(this);
+  var png=new System.Windows.Media.Imaging.PngBitmapEncoder();
+  png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(render));
+  using(var file=File.Create(Path.Combine(Program.DataFolder,"teste.png")))png.Save(file);
+  Menu();popup.UpdateLayout();Capture(popup,"menu-caixa.png");CheckDismiss();
+  ShortcutMenu(b.Files[0]);popup.UpdateLayout();Capture(popup,"menu-atalho.png");CheckDismiss();
+  CheckSorting();CheckExpansion();
+  var original=b;b=b.Clone();b.TitleIdle=0;b.TitleActive=65;
+  Display(false,true);
+  if(caption.Opacity!=0||surface.Opacity!=b.Idle/100)throw new Exception("idle title");
+  Display(true,true);
+  if(caption.Opacity!=.65||surface.Opacity!=b.Active/100)throw new Exception("active title");
+  b=original;StyleBox();
+  for(testExit=0;testExit<3;testExit++){
+   Settings();
+   if(editing||until>DateTime.UtcNow||shown!=PointerOverDrawer())throw new Exception("settings hover");
+  }
+ }
+ [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h,uint cmd);
+ [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+ [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p,IntPtr c,string cls,string title);
+ static IntPtr desktop;
+ int ticks;
+ static IntPtr Desktop(){
+  if(desktop!=IntPtr.Zero&&IsWindowVisible(desktop)&&FindWindowEx(desktop,IntPtr.Zero,"SHELLDLL_DefView",null)!=IntPtr.Zero)return desktop;
+  for(var h=GetWindow(GetShellWindow(),0);h!=IntPtr.Zero;h=GetWindow(h,2))
+   if(FindWindowEx(h,IntPtr.Zero,"SHELLDLL_DefView",null)!=IntPtr.Zero)return desktop=h;
+  return desktop=GetShellWindow();
+ }
+ public void Bottom(){
+  var before=GetWindow(Desktop(),3);
+  if(before!=hwnd&&before!=IntPtr.Zero)SetWindowPos(hwnd,before,0,0,0,0,0x13);
+ }
+ [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(D.Point point);
+ bool PointerOverDrawer(){return hwnd!=IntPtr.Zero&&WindowFromPoint(F.Cursor.Position)==hwnd;}
+ public void Tick(){
+  if(++ticks%3==0)RestoreDesktop();
+  if(moving!=null)return;
+  if(external){
+   var p=F.Cursor.Position;
+   var local=PointFromScreen(new Point(p.X,p.Y));
+   if((F.Control.MouseButtons&(F.MouseButtons.Left|F.MouseButtons.Right))!=0&&local.X>=-3&&local.Y>=-3&&local.X<=ActualWidth+3&&local.Y<=ActualHeight+3)return;
+   external=false;until=DateTime.UtcNow.AddMilliseconds(b.Delay);
+  }
+  if(shown&&!dragging&&!editing&&!resizing&&!(popup!=null&&popup.IsOpen)&&DateTime.UtcNow>until&&!PointerOverDrawer())Display(false);
+ }
+ public void Peek(){if(!IsWindowVisible(hwnd)||IsIconic(hwnd))ShowWindow(hwnd,4);until=DateTime.UtcNow.AddSeconds(5);Display(true);}
+ public void Recover(int i){
+  var a=SystemParameters.WorkArea;int cols=Math.Max(1,(int)((a.Width-60)/380));Left=a.Left+36+(i%cols)*380;Top=a.Top+48+((i/cols)*270)%Math.Max(60,(int)a.Height-100);b.X=Left;b.Y=Top;Program.Save();Peek();
+ }
+ void Record(){b.X=Left;b.Y=Top;Program.Save();}
+ public PanelWindow(Box box){
+  b=box;WindowStyle=WindowStyle.None;AllowsTransparency=true;ShowInTaskbar=false;ShowActivated=false;ResizeMode=ResizeMode.NoResize;
+  Background=new SolidColorBrush(Color.FromArgb(1,0,0,0));WindowStartupLocation=WindowStartupLocation.Manual;
+  Width=b.W;Height=b.H;Left=b.X;Top=b.Y;MinWidth=46;MinHeight=46;
+  SourceInitialized+=delegate{
+   hwnd=new WindowInteropHelper(this).Handle;
+   SetWindowLong(hwnd,-20,GetWindowLong(hwnd,-20)|0x08000080);
+   HwndSource.FromHwnd(hwnd).AddHook(Hook);
+   var m=PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice;
+   if(!F.Screen.AllScreens.Any(s=>s.WorkingArea.IntersectsWith(new D.Rectangle((int)(Left*m.M11),(int)(Top*m.M22),120,30))))Recover(0);
+  };
+  FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");var root=new Grid{ClipToBounds=true};Content=root;root.Children.Add(surface);root.Children.Add(content);
+  content.Children.Add(header);
+  var more=ButtonFor("⋯","Opções da caixa",Menu);
+  var plus=ButtonFor("+","Adicionar arquivos",Pick);
+  actions.Children.Add(plus);actions.Children.Add(more);header.Children.Add(actions);
+  caption.FontSize=15;caption.FontWeight=FontWeights.SemiBold;caption.VerticalAlignment=VerticalAlignment.Center;caption.Margin=new Thickness(8,0,0,0);caption.TextTrimming=TextTrimming.CharacterEllipsis;
+  header.Children.Add(caption);
+  caption.Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=5,ShadowDepth=1,Opacity=.72};
+  header.MouseLeftButtonDown+=(s,e)=>{
+   if(b.Locked)return;
+   Display(true,true);dragging=true;start=PointToScreen(e.GetPosition(this));ox=Left;oy=Top;header.CaptureMouse();
+  };
+  header.MouseMove+=(s,e)=>{
+   if(!dragging)return;
+   var delta=PointToScreen(e.GetPosition(this))-start;
+   var transform=PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice;
+   delta=transform.Transform(delta);Left=ox+delta.X;Top=oy+delta.Y;
+  };
+  header.MouseLeftButtonUp+=delegate{header.ReleaseMouseCapture();};
+  header.LostMouseCapture+=delegate{if(dragging){dragging=false;Record();Bottom();}};
+  scroll=new ScrollViewer{Margin=new Thickness(0,4,0,10),Content=tiles,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+  Grid.SetRow(scroll,1);Grid.SetRow(empty,1);content.Children.Add(scroll);content.Children.Add(empty);
+  Edges(root);
+  MouseEnter+=delegate{if(!editing)Display(true);};
+  MouseLeave+=delegate{if(!external)until=DateTime.UtcNow.AddMilliseconds(b.Delay);};
+  MouseRightButtonUp+=delegate{Menu();};
+  AllowDrop=true;
+  PreviewDragEnter+=DragFiles;
+  PreviewDragOver+=DragFiles;
+  PreviewDrop+=(s,e)=>{external=false;until=DateTime.UtcNow.AddMilliseconds(800);e.Handled=true;if(e.Data.GetDataPresent(DataFormats.FileDrop)){
+   e.Effects=(e.AllowedEffects&DragDropEffects.Link)!=0?DragDropEffects.Link:e.AllowedEffects&DragDropEffects.Copy;
+   if(e.Effects!=DragDropEffects.None)Add((string[])e.Data.GetData(DataFormats.FileDrop));}};
+  StyleBox();RefreshTiles();
+ }
+ void DragFiles(object sender,DragEventArgs e){
+  if(e.Data.GetDataPresent(DataFormats.FileDrop)){external=true;Display(true);until=DateTime.UtcNow.AddMilliseconds(500);}
+  e.Effects=e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Link & e.AllowedEffects:DragDropEffects.None;
+   if(e.Effects==DragDropEffects.None&&e.Data.GetDataPresent(DataFormats.FileDrop))e.Effects=e.AllowedEffects&DragDropEffects.Copy;e.Handled=true;
+ }
+ IntPtr Hook(IntPtr h,int msg,IntPtr wp,IntPtr lp,ref bool handled){
+  if(msg==5&&wp.ToInt32()==1)Dispatcher.BeginInvoke(DispatcherPriority.Send,new Action(RestoreDesktop));
+  if(msg==0x21){handled=true;return new IntPtr(3);}return IntPtr.Zero;
+ }
+ TextBlock ButtonFor(string label,string tip,Action action){
+  var t=new TextBlock{Text=label,FontSize=21,Width=32,TextAlignment=TextAlignment.Center,VerticalAlignment=VerticalAlignment.Center,Cursor=Cursors.Hand,ToolTip=tip,Background=Brushes.Transparent};
+  t.MouseLeftButtonDown+=(s,e)=>{e.Handled=true;t.CaptureMouse();};
+  t.MouseLeftButtonUp+=(s,e)=>{
+   if(!t.IsMouseCaptured)return;
+   e.Handled=true;bool inside=t.IsMouseOver;t.ReleaseMouseCapture();
+   if(inside)action();
+  };return t;
+ }
+ void StyleBox(){
+  var c=(Color)ColorConverter.ConvertFromString(b.Color);
+  surface.BorderThickness=new Thickness(b.Outline?1:0);
+  surface.BorderBrush=new SolidColorBrush(Color.FromArgb(52,216,231,255));
+  caption.FontSize=b.TitleSize;surface.Background=new SolidColorBrush(c);surface.CornerRadius=new CornerRadius(b.Radius);
+  Foreground=(c.R*299+c.G*587+c.B*114>158000)?Brushes.Black:Brushes.White;
+  caption.Text=b.Title;caption.Cursor=b.Locked?Cursors.Arrow:Cursors.SizeAll;
+  LayoutBar();
+  Display(shown,true);
+ }
+ void Display(bool show,bool force=false){
+  if(shown==show&&!force)return;
+  shown=show;
+  Fade(surface,(show?b.Active:b.Idle)/100,force);
+  Fade(caption,(show?b.TitleActive:b.TitleIdle)/100,force);
+  bool open=show||!b.Hide;
+  Expand(open,force);
+  foreach(UIElement el in content.Children){
+   if(el is DockPanel){
+    foreach(UIElement action in ((DockPanel)el).Children)
+     if(action!=caption)ShowAction(action,open,force||!b.Hide);
+   }else Fade(el,open?1:0,force);
+  }
+  foreach(var edge in edges)edge.IsHitTestVisible=open&&!b.Locked;
+ }
+ void ShowAction(UIElement action,bool open,bool instant){
+  // Cancel both clocks if the mouse leaves before the reveal finishes.
+  action.BeginAnimation(VisibilityProperty,null);
+  action.BeginAnimation(OpacityProperty,null);
+  action.IsHitTestVisible=open;
+  action.Visibility=open?Visibility.Visible:Visibility.Collapsed;
+  action.Opacity=open?1:0;
+  if(!open||instant||!b.Motion||!SystemParameters.ClientAreaAnimation)return;
+  var duration=TimeSpan.FromMilliseconds(DurationMs);
+  action.Visibility=!SideTitle&&b.W<205?Visibility.Hidden:Visibility.Collapsed;
+  action.Opacity=0;
+  var layout=new ObjectAnimationUsingKeyFrames();
+  layout.KeyFrames.Add(new DiscreteObjectKeyFrame(Visibility.Visible,KeyTime.FromTimeSpan(duration)));
+  action.BeginAnimation(VisibilityProperty,layout);
+  var fade=new DoubleAnimation(0,1,duration){BeginTime=duration};
+  action.BeginAnimation(OpacityProperty,fade);
+ }
+ void Fade(UIElement el,double opacity,bool instant){
+  if(instant||!b.Motion||!SystemParameters.ClientAreaAnimation){el.BeginAnimation(OpacityProperty,null);el.Opacity=opacity;}else el.BeginAnimation(OpacityProperty,new DoubleAnimation(opacity,TimeSpan.FromMilliseconds(DurationMs*.75)));
+ }
+ void Add(string[] paths){if(b.Add(paths)>0){RefreshTiles();Program.Save();}Peek();}
+ void Pick(){
+  editing=true;
+  var d=new Microsoft.Win32.OpenFileDialog{Multiselect=true,DereferenceLinks=false,Title="Adicionar atalhos ao Nicho"};
+  if(d.ShowDialog(this)==true)Add(d.FileNames);
+  editing=false;Bottom();
+ }
+ void RefreshTiles(){
+  tiles.Children.Clear();empty.Visibility=b.Files.Count==0?Visibility.Visible:Visibility.Collapsed;
+  foreach(string path in b.Files){
+   var stack=new StackPanel();
+   var tile=new Border{Child=stack,Width=TileWidth,Height=b.IconSize+(b.Labels?53:17),Padding=new Thickness(3,6,3,0),CornerRadius=new CornerRadius(9),Background=Brushes.Transparent,ToolTip=path,Cursor=Cursors.Hand};
+   Info info;
+   SHGetFileInfo(path,0,out info,(uint)Marshal.SizeOf(typeof(Info)),0x100);
+   if(info.icon!=IntPtr.Zero){
+    try{stack.Children.Add(new Image{Source=Imaging.CreateBitmapSourceFromHIcon(info.icon,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions()),Width=b.IconSize,Height=b.IconSize});}
+    finally{DestroyIcon(info.icon);}
+   }else stack.Children.Add(new TextBlock{Text="?",FontSize=24,Height=36,TextAlignment=TextAlignment.Center});
+   string name=Path.GetFileName(path);
+   if(new[]{".lnk",".url",".exe"}.Contains(Path.GetExtension(path),StringComparer.OrdinalIgnoreCase))name=Path.GetFileNameWithoutExtension(path);
+   if(b.Labels)stack.Children.Add(new TextBlock{Text=string.IsNullOrEmpty(name)?path:name,TextWrapping=TextWrapping.Wrap,TextTrimming=TextTrimming.CharacterEllipsis,Height=34,Margin=new Thickness(0,5,0,0),TextAlignment=TextAlignment.Center,FontSize=12});
+   tile.MouseEnter+=delegate{tile.Background=new SolidColorBrush(Color.FromArgb(42,160,176,200));};
+   tile.MouseLeave+=delegate{tile.Background=Brushes.Transparent;};
+   tile.MouseLeftButtonDown+=(s,e)=>{if(e.ClickCount==2){
+    try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path){UseShellExecute=true,WorkingDirectory=Path.GetDirectoryName(path)??path});}
+    catch(Exception err){MessageBox.Show(err.Message,"Não foi possível abrir");}
+   }};
+   tile.MouseRightButtonUp+=(s,e)=>{e.Handled=true;ShortcutMenu(path);};
+   EnableSorting(tile);tiles.Children.Add(tile);
+  }
+ }
+ void ShortcutMenu(string path){
+  popup=NewMenu();
+  Item("Remover da caixa",delegate{b.Files.Remove(path);RefreshTiles();Program.Save();});
+  Item("Personalizar caixa…",Settings);Item("Nova caixa",Program.Create);popup.IsOpen=true;
+ }
+ void Item(string name,Action action){
+  var item=new MenuItem{Header=name,Padding=new Thickness(9,6,18,6)};item.Click+=delegate{Dispatcher.BeginInvoke(action);};popup.Items.Add(item);
+ }
+ void Menu(){
+  popup=NewMenu();
+  Item("Personalizar…",Settings);Item("Adicionar arquivos…",Pick);
+  Item(b.Locked?"Destravar posição e tamanho":"Travar posição e tamanho",delegate{b.Locked=!b.Locked;StyleBox();Program.Save();});
+  var line=new FrameworkElementFactory(typeof(Border));
+  line.SetValue(Border.BackgroundProperty,Paint("#495267"));
+  popup.Items.Add(new Separator{Height=1,Margin=new Thickness(12,4,12,4),Template=new ControlTemplate(typeof(Separator)){VisualTree=line}});
+  Item("Nova caixa",Program.Create);Item("Excluir caixa…",delegate{Program.Remove(this,b);});popup.IsOpen=true;
+ }
+ static Brush Paint(string hex){return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));}
+ void DismissOutside(ContextMenu menu,Point local){
+  if(menu.IsOpen&&!new Rect(menu.RenderSize).Contains(local))menu.IsOpen=false;
+ }
+ void CheckDismiss(){
+  DismissOutside(popup,new Point(20,20));
+  if(!popup.IsOpen)throw new Exception("inside menu");
+  DismissOutside(popup,new Point(-10,20));
+  if(popup.IsOpen)throw new Exception("outside menu");
+ }
+ ContextMenu NewMenu(){
+  if(popup!=null)popup.IsOpen=false;
+  var menu=new ContextMenu{PlacementTarget=this,Placement=PlacementMode.MousePoint,StaysOpen=false,Background=Paint("#202634"),Foreground=Brushes.White,BorderBrush=Paint("#41495A"),Padding=new Thickness(5),FontSize=14};
+  // The desktop can keep focus because drawer windows use WS_EX_NOACTIVATE.
+  // Check the pointer only while this menu is open, in case WPF loses capture.
+  var outside=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(16)};
+  outside.Tick+=delegate{
+   if(!menu.IsOpen||PresentationSource.FromVisual(menu)==null){outside.Stop();return;}
+   if(F.Control.MouseButtons==F.MouseButtons.None)return;
+   var p=F.Cursor.Position;
+   DismissOutside(menu,menu.PointFromScreen(new Point(p.X,p.Y)));
+  };
+  menu.Opened+=delegate{outside.Start();};
+  menu.Closed+=delegate{outside.Stop();until=DateTime.UtcNow.AddMilliseconds(b.Delay);};
+  Mouse.AddPreviewMouseDownOutsideCapturedElementHandler(menu,(s,e)=>DismissOutside(menu,e.GetPosition(menu)));
+  // Replace the system template, which draws a light strip for menu icons.
+  menu.Template=(ControlTemplate)System.Windows.Markup.XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ContextMenu'>
+   <Border Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' CornerRadius='9' Padding='{TemplateBinding Padding}' SnapsToDevicePixels='True'>
+    <ItemsPresenter KeyboardNavigation.DirectionalNavigation='Cycle'/>
+   </Border></ControlTemplate>");
+  menu.Resources[typeof(MenuItem)]=(Style)System.Windows.Markup.XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='MenuItem'><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='MenuItem'><Border Name='Row' Background='Transparent' CornerRadius='5' Padding='12,7'><ContentPresenter ContentSource='Header' TextElement.Foreground='#F4F7FF'/></Border><ControlTemplate.Triggers><Trigger Property='IsHighlighted' Value='True'><Setter TargetName='Row' Property='Background' Value='#394967'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>");
+  return menu;
+ }
+ static Button Btn(string label,string bg){
+  var btn=new Button{Content=label,Background=Paint(bg),Foreground=Brushes.White,Height=34,Padding=new Thickness(12,0,12,0),Cursor=Cursors.Hand,FontWeight=FontWeights.SemiBold};
+  btn.Template=(ControlTemplate)System.Windows.Markup.XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'>
+   <Border Name='Surface' BorderThickness='1.5' BorderBrush='{TemplateBinding BorderBrush}' Background='{TemplateBinding Background}' CornerRadius='8' Padding='{TemplateBinding Padding}'>
+   <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border>
+   <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Surface' Property='BorderBrush' Value='White'/></Trigger>
+   <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Surface' Property='BorderBrush' Value='#90CFFF'/></Trigger>
+   <Trigger Property='IsPressed' Value='True'><Setter TargetName='Surface' Property='Opacity' Value='.7'/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
+  btn.BorderBrush=Brushes.Transparent;return btn;
+ }
+ static TextBlock Label(string text,double size){
+  return new TextBlock{Text=text,FontSize=size,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center};
+ }
+ void SliderFor(StackPanel panel,string name,double min,double max,double value,string unit,Action<double> change){
+  var row=new DockPanel{Margin=new Thickness(0,10,0,0),Height=26};
+  var desc=Label(name,13);desc.Width=149;row.Children.Add(desc);
+  var number=Label(value+unit,13);number.Foreground=Paint("#B6D6FF");number.Width=64;number.TextAlignment=TextAlignment.Right;
+  DockPanel.SetDock(number,Dock.Right);row.Children.Add(number);
+  var slider=new Slider{Minimum=min,Maximum=max,Value=value,TickFrequency=max>200?20:1,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center,IsMoveToPointEnabled=true};
+  System.Windows.Automation.AutomationProperties.SetName(slider,name);
+  slider.ValueChanged+=delegate{number.Text=slider.Value+unit;change(slider.Value);};
+  row.Children.Add(slider);panel.Children.Add(row);
+ }
+ void Toggle(Panel p,string text,bool value,Action<bool> change){
+  var c=new CheckBox{Content=text,IsChecked=value,Foreground=Brushes.White,FontSize=13,Margin=new Thickness(0,11,0,3),VerticalContentAlignment=VerticalAlignment.Center};
+  c.Click+=delegate{change(c.IsChecked==true);};p.Children.Add(c);
+ }
+ int testExit;
+ public void ApplyStyle(Box updated){
+  b=updated;StyleBox();RefreshTiles();
+ }
+ void Settings(){
+  if(editing)return;
+  editing=true;Display(true,true);
+  var saved=b;b=b.Clone();
+  var panel=new StackPanel{Margin=new Thickness(24,18,24,20)};
+  var dialog=new Window{Title="Nicho   /   Personalização",Width=470,SizeToContent=SizeToContent.Height,MaxHeight=SystemParameters.WorkArea.Height-24,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterScreen,Content=new ScrollViewer{Background=Paint("#171D29"),Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Background=Paint("#171D29"),Foreground=Paint("#F3F6FD"),FontFamily=FontFamily,FontSize=14};
+  var heading=new DockPanel();
+  var preview=Btn("Recolher","#303D55");DockPanel.SetDock(preview,Dock.Right);heading.Children.Add(preview);
+  preview.Click+=delegate{Display(!shown);preview.Content=shown?"Recolher":"Expandir";};
+  heading.Children.Add(Label("Personalizar gaveta",22));panel.Children.Add(heading);
+  var title=new TextBox{Text=b.Title,Padding=new Thickness(10,7,10,7),Margin=new Thickness(0,16,0,14),MaxLength=80,Background=Paint("#262E40"),Foreground=Brushes.White,CaretBrush=Brushes.White,BorderBrush=Paint("#45526A"),FontSize=16};
+  System.Windows.Automation.AutomationProperties.SetName(title,"Título");
+  panel.Children.Add(title);
+  title.TextChanged+=delegate{b.Title=title.Text;caption.Text=b.Title;};
+  panel.Children.Add(Label("Cor de fundo",14));
+  var colors=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,9,0,5)};
+  panel.Children.Add(colors);
+  var custom=Btn(b.Color,"#313C51");custom.Width=102;custom.ToolTip="Escolher outra cor";
+  Action<string> setColor=hex=>{
+   b.Color=hex;custom.Content=hex;StyleBox();
+   foreach(Button c in colors.Children)c.BorderBrush=object.Equals(c.Tag,hex)?Brushes.White:Paint("#475166");
+  };
+  foreach(var hex in new[]{"#000000","#192538","#253E59","#16463F","#493460","#672F47","#783C29"}){
+   var swatch=Btn("",hex);swatch.Tag=hex;swatch.ToolTip=hex;swatch.Width=34;swatch.Padding=new Thickness(0);swatch.Margin=new Thickness(0,0,8,0);
+   swatch.Click+=delegate{setColor(hex);};colors.Children.Add(swatch);
+  }
+  colors.Children.Add(custom);setColor(b.Color);
+  custom.Click+=delegate{
+   using(var picker=new F.ColorDialog{FullOpen=true,Color=D.ColorTranslator.FromHtml(b.Color)}){
+    if(picker.ShowDialog(new OwnerHandle{Handle=new WindowInteropHelper(dialog).Handle})==F.DialogResult.OK){
+     var c=picker.Color;setColor(string.Format("#{0:X2}{1:X2}{2:X2}",c.R,c.G,c.B));
+    }
+   }
+  };
+  ExpansionOptions(panel,preview);
+  SliderFor(panel,"Cantos",0,60,b.Radius," px",v=>{b.Radius=v;StyleBox();});
+  SliderFor(panel,"Tamanho do título",12,24,b.TitleSize," px",v=>{b.TitleSize=v;StyleBox();});
+  SliderFor(panel,"Título em repouso",0,100,b.TitleIdle,"%",v=>{b.TitleIdle=v;Display(false,true);preview.Content="Expandir";});
+  SliderFor(panel,"Título com mouse",0,100,b.TitleActive,"%",v=>{b.TitleActive=v;Display(true,true);preview.Content="Recolher";});
+  SliderFor(panel,"Tamanho dos ícones",24,64,b.IconSize," px",v=>{b.IconSize=v;LayoutBar();Display(true,true);preview.Content="Recolher";RefreshTiles();});
+  SliderFor(panel,"Fundo em repouso",0,100,b.Idle,"%",v=>{b.Idle=v;Display(false,true);preview.Content="Expandir";});
+  SliderFor(panel,"Fundo com mouse",5,100,b.Active,"%",v=>{b.Active=v;Display(true,true);preview.Content="Recolher";});
+  SliderFor(panel,"Tempo para fechar",0,1500,b.Delay," ms",v=>b.Delay=v);
+  var opts=new UniformGrid{Columns=2,Margin=new Thickness(0,8,0,17)};
+  Toggle(opts,"Recolher ao sair",b.Hide,v=>{b.Hide=v;Display(false,true);preview.Content="Expandir";});
+  Toggle(opts,"Animar abertura e fechamento",b.Motion,v=>b.Motion=v);
+  Toggle(opts,"Nomes dos atalhos",b.Labels,v=>{b.Labels=v;RefreshTiles();});
+  Toggle(opts,"Contorno suave",b.Outline,v=>{b.Outline=v;StyleBox();});
+  Toggle(opts,"Travar posição e tamanho",b.Locked,v=>{b.Locked=v;StyleBox();});panel.Children.Add(opts);
+  Timing(panel);
+  bool applyAll=false;
+  var all=Btn("Aplicar a todas as caixas…","#354762");
+  all.Margin=new Thickness(0,0,0,12);
+  all.IsEnabled=Program.boxes.Count>1;
+  if(!all.IsEnabled)all.Opacity=.5;
+  all.Click+=delegate{
+   int count=Program.boxes.Count-1;
+   string name=string.IsNullOrWhiteSpace(b.Title)?"Meus atalhos":b.Title;
+   string targets=count==1?"a outra caixa":"as outras "+count+" caixas";
+   string question="Salvar “"+name+"” e copiar sua personalização para "+targets+"?\n\n"+
+    "Isso inclui aparência, abertura, animação e trava de posição e tamanho.\n\n"+
+    "Cada caixa mantém seu nome, atalhos e ordem. A posição e o tamanho só mudam se for preciso alargar a caixa para caber um ícone.";
+   if(MessageBox.Show(dialog,question,"Nicho · Aplicar a todas",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+   applyAll=true;dialog.DialogResult=true;
+  };
+  panel.Children.Add(all);
+  var footer=new DockPanel();
+  var ok=Btn("Salvar alterações","#A9CEFF");ok.Foreground=Paint("#11243E");ok.IsDefault=true;
+  ok.Click+=delegate{dialog.DialogResult=true;};DockPanel.SetDock(ok,Dock.Right);footer.Children.Add(ok);
+  var cancel=Btn("Cancelar","#313C51");cancel.IsCancel=true;cancel.HorizontalAlignment=HorizontalAlignment.Left;footer.Children.Add(cancel);panel.Children.Add(footer);
+  if(Environment.GetCommandLineArgs().Contains("--test"))dialog.ContentRendered+=delegate{
+   if(testExit==0){Capture((FrameworkElement)dialog.Content,"opcoes.png");dialog.DialogResult=true;}
+   else if(testExit==1)dialog.DialogResult=false;
+   else dialog.Close();
+  };
+  if(dialog.ShowDialog()==true){
+   if(string.IsNullOrWhiteSpace(b.Title))b.Title="Meus atalhos";
+   Program.SaveStyle(saved,b,applyAll);
+  }else b=saved;
+  editing=false;StyleBox();RefreshTiles();Bottom();
+  // Closing the editor should never trigger the five-second tray preview.
+  until=DateTime.MinValue;
+  Display(PointerOverDrawer());
+ }
+ class OwnerHandle:F.IWin32Window{public IntPtr Handle{get;set;}}
+ static void Capture(FrameworkElement el,string name){
+  el.UpdateLayout();
+  var render=new System.Windows.Media.Imaging.RenderTargetBitmap((int)el.ActualWidth,(int)el.ActualHeight,96,96,PixelFormats.Pbgra32);
+  render.Render(el);
+  var png=new System.Windows.Media.Imaging.PngBitmapEncoder();
+  png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(render));
+  using(var file=File.Create(Path.Combine(Program.DataFolder,name)))png.Save(file);
+ }
+}
+
+
+
+
+
+
+
+

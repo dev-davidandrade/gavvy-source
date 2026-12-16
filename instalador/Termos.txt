@@ -1,0 +1,10 @@
+﻿Nicho 1.0.0
+Termos de uso
+
+O Nicho é um aplicativo gratuito de código fechado. Você pode instalar e usar o aplicativo para fins pessoais ou profissionais, sem cobrança.
+
+Você pode compartilhar o instalador oficial completo, sem alterações e sem cobrança, desde que mantenha estes termos e os créditos originais.
+
+Não é permitido vender, revender ou sublicenciar o Nicho, incluí-lo em pacotes pagos, remover os créditos ou distribuir versões modificadas sem autorização expressa do titular. Essas condições não limitam os direitos assegurados pela legislação aplicável.
+
+As configurações, cópias dos atalhos e backups ficam no perfil local do Windows. O aplicativo não inclui os jogos ou programas para os quais os atalhos apontam.
