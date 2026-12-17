@@ -56,19 +56,57 @@ static partial class Updater {
   if(!Guid.TryParseExact(id,"N",out guid))throw new InvalidDataException("Identificador de backup inválido.");
   return Path.Combine(History,id);
  }
+ static bool Transient(WebException e){
+  var response=e.Response as HttpWebResponse;
+  if(response!=null){
+   int code=(int)response.StatusCode;
+   return code==408||code==500||code==502||code==503||code==504;
+  }
+  switch(e.Status){
+   case WebExceptionStatus.ConnectionClosed:
+   case WebExceptionStatus.KeepAliveFailure:
+   case WebExceptionStatus.ReceiveFailure:
+   case WebExceptionStatus.SendFailure:
+   case WebExceptionStatus.ConnectFailure:
+   case WebExceptionStatus.Timeout:
+   case WebExceptionStatus.PipelineFailure:
+   case WebExceptionStatus.NameResolutionFailure:
+    return true;
+   default:return false;
+  }
+ }
+ static byte[] RetryRead(Func<byte[]> read){
+  for(int attempt=0;;attempt++){
+   try{return read();}
+   catch(WebException e){
+    if(attempt>=2||!Transient(e))throw;
+    if(e.Response!=null)e.Response.Close();
+   }
+   catch(IOException e){
+    if(attempt>=2)throw new WebException("Conexão interrompida.",e,WebExceptionStatus.ReceiveFailure,null);
+   }
+   Thread.Sleep(450*(attempt+1));
+  }
+ }
  static byte[] Download(string suffix,int max){
+  return RetryRead(delegate{return ReadOnce(suffix,max);});
+ }
+ static byte[] ReadOnce(string suffix,int max){
   var req=(HttpWebRequest)WebRequest.Create(Origin+suffix);
   req.UserAgent="Nicho/1.1";req.Timeout=15000;req.ReadWriteTimeout=15000;
   req.MaximumAutomaticRedirections=5;
+  req.KeepAlive=false;
+  req.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
   using(var res=(HttpWebResponse)req.GetResponse())
   using(var input=res.GetResponseStream())
   using(var output=new MemoryStream()){
-   if(res.ResponseUri.Scheme!="https"||res.StatusCode!=HttpStatusCode.OK)throw new IOException("Resposta inválida.");
+   if(res.ResponseUri.Scheme!="https"||res.StatusCode!=HttpStatusCode.OK)throw new InvalidDataException("Resposta inválida do GitHub.");
    int count;var buffer=new byte[16384];
    while((count=input.Read(buffer,0,buffer.Length))>0){
-    if(output.Length+count>max)throw new IOException("Arquivo acima do limite permitido.");
+    if(output.Length+count>max)throw new InvalidDataException("Arquivo acima do limite permitido.");
     output.Write(buffer,0,count);
    }
+   if(res.ContentLength>=0&&output.Length!=res.ContentLength)throw new EndOfStreamException();
    return output.ToArray();
   }
  }
@@ -264,8 +302,14 @@ static partial class Updater {
   catch(WebException e){
    var response=e.Response as HttpWebResponse;
    if(response==null||response.StatusCode!=HttpStatusCode.NotFound)throw;
+   var tag=Regex.Match(response.ResponseUri.AbsolutePath,@"/download/v(\d+\.\d+\.\d+)/Nicho\.update$");
    response.Close();
-   if(!silent)Info("A versão pública ainda não oferece um pacote para o atualizador. Nenhum arquivo foi alterado.");
+   Version published;
+   if(!silent){
+    if(tag.Success&&Version.TryParse(tag.Groups[1].Value,out published)&&published<current.Version)
+     Info("Você já usa o Nicho "+current.Version+". A versão pública mais recente no GitHub é a "+published+".");
+    else Info("O GitHub ainda não oferece o pacote de atualização. Versão instalada · "+current.Version+".\n\nTentar novamente mais tarde.");
+   }
    return;
   }
   U.Later(30);
@@ -294,8 +338,20 @@ static partial class Updater {
     else if(mode=="--check"||mode=="--auto")Check(mode=="--auto");
     else if(mode=="--recover")Launch("--startup");
     return 0;
+   }catch(WebException e){
+    var response=e.Response as HttpWebResponse;
+    string detail=response!=null?"HTTP "+(int)response.StatusCode:e.Status.ToString();
+    if(response!=null)response.Close();
+    if(mode!="--auto"||accepted){
+     string reason=e.Status==WebExceptionStatus.TrustFailure||e.Status==WebExceptionStatus.SecureChannelFailure
+      ?"Não foi possível validar a conexão segura com o GitHub."
+      :"Não foi possível concluir a conexão com o GitHub.";
+     Info(reason+"\n\nO Nicho continua instalado. Verificar a conexão e tentar novamente mais tarde.\n\nDetalhe · "+detail);
+    }
+    return 1;
    }catch(Exception e){
-    if(mode!="--auto"||accepted||File.Exists(U.Slot("pending")))Info(e.Message+"\nSe necessário, abrir Recuperar Nicho no menu Iniciar.");
+    bool pending=File.Exists(U.Slot("pending"));
+    if(mode!="--auto"||accepted||pending)Info(e.Message+(pending?"\nAbrir Recuperar Nicho no menu Iniciar.":""));
     return 1;
    }
   }

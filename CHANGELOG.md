@@ -4,6 +4,7 @@
 
 - Cantos arredondados na central e o mesmo ícone da bandeja no cabeçalho.
 - Central de gavetas pelo ícone da bandeja, temas claro e escuro, ícones coloridos e ações de visibilidade e trava.
+- Repetir consultas interrompidas ao GitHub e distinguir problemas de rede de uma recuperação pendente.
 - Consulta mensal opcional ao GitHub, verificação manual e confirmação antes da troca.
 - Validação de manifesto assinado e do SHA-256 do aplicativo.
 - Recuperador independente, backups locais, restauração do perfil e reversão após falhas.

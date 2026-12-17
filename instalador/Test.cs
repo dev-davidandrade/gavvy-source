@@ -8,7 +8,23 @@ static partial class Updater {
   string folder=Path.Combine(U.Home,version);
   Change(Release.Load(folder),File.ReadAllBytes(Path.Combine(folder,Release.App)),profile);
  }
+ public static void TestNetwork(){
+  int calls=0;
+  var bytes=RetryRead(delegate{
+   if(++calls==1)throw new System.Net.WebException("offline",System.Net.WebExceptionStatus.ConnectionClosed);
+   if(calls==2)throw new EndOfStreamException();
+   return new byte[]{42};
+  });
+  Expect(calls==3&&bytes[0]==42,"reconexão após interrupção e leitura incompleta");
+  calls=0;
+  try{RetryRead(delegate{calls++;throw new System.Net.WebException("offline",System.Net.WebExceptionStatus.Timeout);});}
+  catch(System.Net.WebException){Expect(calls==3,"limite de tentativas");}
+  calls=0;
+  try{RetryRead(delegate{calls++;throw new System.Net.WebException("TLS",System.Net.WebExceptionStatus.TrustFailure);});}
+  catch(System.Net.WebException){Expect(calls==1,"recusar falha de confiança sem repetir");}
+ }
  public static void Test(){
+  TestNetwork();
   Directory.CreateDirectory(U.Data);
   File.WriteAllText(Profile,"<ArrayOfBox/>");
   U.Later(30);Expect(!U.Due(),"intervalo mensal");
