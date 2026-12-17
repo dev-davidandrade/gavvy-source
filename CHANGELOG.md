@@ -14,7 +14,7 @@ SHA-256 de `Nicho-Setup-1.0.2.exe` — `798a2e26d4da04e814cea3ec3021a201b0e8db47
 
 ## 1.0.1 — [versão 1.0.1](https://github.com/dev-davidandrade/nicho/releases/tag/v1.0.1)
 
-### Correção dos ícones de jogos
+### Correção de ícones de atalhos `.url`
 
 O Nicho agora lê o ícone indicado pelo próprio atalho de internet (`.url`) quando o Windows fornece uma imagem genérica. Se o arquivo ainda não estiver disponível, o Nicho tenta novamente após a chegada de um dispositivo e, como alternativa, a cada 30 segundos. Apenas as origens pendentes são consultadas. As tentativas param quando todas são resolvidas.
 
