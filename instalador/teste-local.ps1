@@ -1,7 +1,7 @@
 $ErrorActionPreference='Stop'
 $testroot=Join-Path $env:TEMP 'Ensaio Nicho instalação 7AD2'
 New-Item -ItemType Directory -Force -Path $testroot | Out-Null
-$setup=Join-Path $PWD 'dist\Nicho-Setup-1.0.3.exe'
+$setup=Join-Path $PWD 'dist\Nicho-Setup-1.1.0.exe'
 $default=Join-Path $env:ProgramData 'Nicho'
 $custom=Join-Path $testroot 'Aplicação em português\Nicho'
 $key='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nicho.Desktop.1_is1'

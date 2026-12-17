@@ -5,22 +5,25 @@ $profileName=Split-Path $temp -Leaf
 $qa=Join-Path $env:LOCALAPPDATA $profileName
 $dir=Join-Path $temp 'Aplicação'
 New-Item -ItemType Directory -Path $temp,$qa,"$temp\instalador","$temp\instalador\bin","$temp\dist" | Out-Null
-Copy-Item Nicho.ico,Gaveta.cs -Destination $temp
+Copy-Item Nicho.ico,Gaveta.cs,Central.cs,Updater.cs -Destination $temp
 Copy-Item instalador\Termos.txt -Destination "$temp\instalador"
 $names='Local\NichoQA721'
+(Get-Content Atualizacoes.cs -Raw).Replace('Local\Nicho',$names).Replace('SpecialFolder.LocalApplicationData),"Nicho"','SpecialFolder.LocalApplicationData),"'+$profileName+'"') | Set-Content "$temp\Atualizacoes.cs"
 (Get-Content Nicho.cs -Raw).Replace('Local\Nicho',$names).Replace('SpecialFolder.LocalApplicationData),"Nicho"','SpecialFolder.LocalApplicationData),"'+$profileName+'"') | Set-Content "$temp\Nicho.cs"
 (Get-Content Integracao.cs -Raw).Replace('"Nicho",Command','"NichoQA721",Command').Replace('run,"Nicho"','run,"NichoQA721"').Replace('DeleteValue("Nicho"','DeleteValue("NichoQA721"') | Set-Content "$temp\Integracao.cs"
-(Get-Content instalador\Nicho.iss -Raw).Replace("{localappdata}\Nicho","{localappdata}\"+$profileName).Replace('Local\Nicho',$names).Replace('Nicho.NewBox','NichoQA721.NewBox').Replace('Nicho.Desktop.1','NichoQA721.Desktop.1').Replace('ValueName: "Nicho"','ValueName: "NichoQA721"').Replace("RunKey,'Nicho'","RunKey,'NichoQA721'").Replace('{userprograms}\Nicho','{userprograms}\NichoQA721') | Set-Content "$temp\instalador\Nicho.iss" -Encoding utf8BOM
+(Get-Content instalador\Nicho.iss -Raw).Replace("{localappdata}\Nicho","{localappdata}\"+$profileName).Replace('Local\Nicho',$names).Replace('Nicho.NewBox','NichoQA721.NewBox').Replace('Nicho.Desktop.1','NichoQA721.Desktop.1').Replace('ValueName: "Nicho"','ValueName: "NichoQA721"').Replace("RunKey,'Nicho'","RunKey,'NichoQA721'").Replace('{userprograms}\Recuperar Nicho','{userprograms}\Recuperar NichoQA721').Replace('{userprograms}\Nicho','{userprograms}\NichoQA721') | Set-Content "$temp\instalador\Nicho.iss" -Encoding utf8BOM
 Copy-Item "$env:LOCALAPPDATA\Nicho\caixas.xml" $qa
 $orig=Get-FileHash "$env:LOCALAPPDATA\Nicho\caixas.xml"
 [xml]$before=Get-Content "$qa\caixas.xml" -Raw
-$setup="$temp\dist\Nicho-Setup-1.0.3.exe"
+$setup="$temp\dist\Nicho-Setup-1.1.0.exe"
 $menu='HKCU:\Software\Classes\DesktopBackground\Shell\NichoQA721.NewBox\command'
 $login='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $net="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
-& "$net\csc.exe" /nologo /target:winexe /optimize+ /codepage:65001 /out:"$temp\instalador\bin\Nicho.exe" /win32icon:Nicho.ico /lib:"$net\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Windows.Forms.dll,System.Drawing.dll "$temp\Nicho.cs" "$temp\Gaveta.cs" "$temp\Integracao.cs"
+& "$net\csc.exe" /nologo /target:winexe /optimize+ /codepage:65001 /out:"$temp\instalador\bin\Nicho.exe" /win32icon:Nicho.ico /lib:"$net\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Windows.Forms.dll,System.Drawing.dll "$temp\Nicho.cs" "$temp\Gaveta.cs" "$temp\Central.cs" "$temp\Integracao.cs" "$temp\Atualizacoes.cs"
 if($LASTEXITCODE){throw 'Compilação'}
-& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" /Q "$temp\instalador\Nicho.iss"
+& .\instalador\assinatura.ps1 -Root $temp
+$compiler=@("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe","C:\Program Files (x86)\Inno Setup 6\ISCC.exe") | Where-Object {Test-Path $_} | Select-Object -First 1
+& $compiler /Q "$temp\instalador\Nicho.iss"
 if($LASTEXITCODE){throw 'Instalador'}
 function Invoke-NichoEnsaio([string]$exe,[string]$params){
  $task=Start-Process -FilePath $exe -ArgumentList $params -WindowStyle Hidden -PassThru

@@ -13,19 +13,23 @@ using F=System.Windows.Forms;
 static class Startup {
  const string run=@"Software\Microsoft\Windows\CurrentVersion\Run";
  static string Command {get{return "\""+F.Application.ExecutablePath+"\" --startup";}}
- static bool Enabled {get{return (string)Registry.GetValue(@"HKEY_CURRENT_USER\"+run,"Nicho",null)==Command;}}
+ public static bool Enabled {get{return (string)Registry.GetValue(@"HKEY_CURRENT_USER\"+run,"Nicho",null)==Command;}}
+ public static void Toggle(){
+  using(var key=Registry.CurrentUser.CreateSubKey(run)){
+   if(Enabled)key.DeleteValue("Nicho",false);else key.SetValue("Nicho",Command);
+  }
+ }
  public static void Add(F.ContextMenuStrip menu){
   menu.Items.Add(new F.ToolStripSeparator());
-  var login=new F.ToolStripMenuItem("Iniciar com o Windows"){Checked=Enabled};
+  var login=new F.ToolStripMenuItem("Inicializar com o Windows"){Checked=Enabled};
 
   login.Click+=delegate{
    try{
-    using(var key=Registry.CurrentUser.CreateSubKey(run)){
-     if(Enabled)key.DeleteValue("Nicho",false);else key.SetValue("Nicho",Command);
-    }
+    Toggle();
     login.Checked=Enabled;
    }catch(Exception e){MessageBox.Show(e.Message,"Nicho");}
   };
+  menu.Opening+=delegate{login.Checked=Enabled;};
   menu.Items.Add(login);menu.Items.Add(new F.ToolStripSeparator());
  }
 }
@@ -42,7 +46,7 @@ partial class Program {
 }
 partial class PanelWindow {
  public void RestoreDesktop(){
-  if(editing||dragging||resizing||hwnd==IntPtr.Zero||!IsLoaded)return;
+  if(b.Concealed||editing||dragging||resizing||hwnd==IntPtr.Zero||!IsLoaded)return;
   if(!IsWindowVisible(hwnd)||IsIconic(hwnd)){ShowWindow(hwnd,4);Bottom();return;}
   var d=Desktop();if(d==IntPtr.Zero)return;
   for(var h=GetWindow(d,2);h!=IntPtr.Zero;h=GetWindow(h,2))if(h==hwnd){Bottom();break;}

@@ -1,10 +1,10 @@
-#define Version "1.0.3"
+#define Version "1.1.0"
 [Setup]
 AppId=Nicho.Desktop.1
 AppName=Nicho
 AppVersion={#Version}
 AppVerName=Nicho {#Version}
-AppMutex=Local\NichoDesktop
+AppMutex=Local\NichoDesktop,Local\NichoMaintenance
 DefaultDirName={commonappdata}\Nicho
 DisableDirPage=no
 DisableProgramGroupPage=yes
@@ -30,26 +30,29 @@ UsePreviousTasks=no
 Name: "ptBR"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Messages]
-SetupAppRunningError=Feche o Nicho antes de continuar. Clique com o botão direito no ícone ao lado do relógio e escolha Sair.%n%nDepois, clique em OK para continuar.
-UninstallAppRunningError=Feche o Nicho pelo ícone ao lado do relógio antes de desinstalar.%n%nDepois, clique em OK para continuar.
-SelectDirDesc=Escolha onde instalar o aplicativo.
+SetupAppRunningError=Fechar o Nicho antes de continuar. Clicar com o botão direito no ícone ao lado do relógio e escolher Sair.%n%nDepois, clicar em OK para continuar.
+UninstallAppRunningError=Fechar o Nicho pelo ícone ao lado do relógio antes de desinstalar.%n%nDepois, clicar em OK para continuar.
+SelectDirDesc=Escolher onde instalar o aplicativo.
 SelectDirLabel3=O programa será instalado nesta pasta. Suas gavetas e atalhos ficam separados no AppData do seu perfil.
 
 [Tasks]
-Name: "desktopmenu"; Description: "Adicionar “Nova caixa do Nicho” ao menu da área de trabalho"; GroupDescription: "Integração com o Windows"; Check: MenuEnabled
-Name: "desktopmenu"; Description: "Adicionar “Nova caixa do Nicho” ao menu da área de trabalho"; GroupDescription: "Integração com o Windows"; Flags: unchecked; Check: not MenuEnabled
-Name: "login"; Description: "Iniciar o Nicho ao entrar no Windows"; GroupDescription: "Integração com o Windows"; Check: LoginEnabled
-Name: "login"; Description: "Iniciar o Nicho ao entrar no Windows"; GroupDescription: "Integração com o Windows"; Flags: unchecked; Check: not LoginEnabled
+Name: "desktopmenu"; Description: "Adicionar “Criar gaveta do Nicho” ao menu da área de trabalho"; GroupDescription: "Integração com o Windows"; Check: MenuEnabled
+Name: "desktopmenu"; Description: "Adicionar “Criar gaveta do Nicho” ao menu da área de trabalho"; GroupDescription: "Integração com o Windows"; Flags: unchecked; Check: not MenuEnabled
+Name: "login"; Description: "Inicializar o Nicho ao entrar no Windows"; GroupDescription: "Integração com o Windows"; Check: LoginEnabled
+Name: "login"; Description: "Inicializar o Nicho ao entrar no Windows"; GroupDescription: "Integração com o Windows"; Flags: unchecked; Check: not LoginEnabled
 
 [Files]
 Source: "bin\Nicho.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "bin\Nicho.Updater.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "bin\Nicho.update"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Termos.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
+Name: "{userprograms}\Recuperar Nicho"; Filename: "{app}\Nicho.Updater.exe"; WorkingDir: "{app}"
 Name: "{userprograms}\Nicho"; Filename: "{app}\Nicho.exe"; WorkingDir: "{app}"
 
 [Registry]
-Root: HKCU; Subkey: "Software\Classes\DesktopBackground\Shell\Nicho.NewBox"; ValueType: string; ValueName: ""; ValueData: "Nova caixa do Nicho"; Tasks: desktopmenu
+Root: HKCU; Subkey: "Software\Classes\DesktopBackground\Shell\Nicho.NewBox"; ValueType: string; ValueName: ""; ValueData: "Criar gaveta do Nicho"; Tasks: desktopmenu
 Root: HKCU; Subkey: "Software\Classes\DesktopBackground\Shell\Nicho.NewBox"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Nicho.exe"",0"; Tasks: desktopmenu
 Root: HKCU; Subkey: "Software\Classes\DesktopBackground\Shell\Nicho.NewBox"; ValueType: string; ValueName: "Position"; ValueData: "Top"; Tasks: desktopmenu
 Root: HKCU; Subkey: "Software\Classes\DesktopBackground\Shell\Nicho.NewBox\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Nicho.exe"" --new-box"; Tasks: desktopmenu
@@ -103,15 +106,15 @@ begin
  Result := '';
  Dir := RemoveBackslashUnlessRoot(WizardDirValue);
  if PreviousDir <> '' then begin
-  if CompareText(PreviousDir,Dir)<>0 then Result := 'Para mudar a pasta, desinstale o Nicho mantendo os dados e instale novamente.';
+  if CompareText(PreviousDir,Dir)<>0 then Result := 'Para mudar a pasta, desinstalar o Nicho mantendo os dados e instalar novamente.';
   exit;
  end;
  if DirExists(Dir) then begin
-  Result := 'Escolha uma pasta nova para o Nicho. A pasta indicada já existe.';
+  Result := 'Escolher uma pasta nova para o Nicho. A pasta indicada já existe.';
   exit;
  end;
  if not ForceDirectories(ExtractFileDir(Dir)) then begin
-  Result := 'Não foi possível criar a pasta. Escolha outro local.';
+  Result := 'Não foi possível criar a pasta. Escolher outro local.';
   exit;
  end;
  SA.Size := 12; SA.Inherit := 0;
@@ -120,7 +123,7 @@ begin
   exit;
  end;
  try
-  if not CreatePrivateDirectory(Dir,SA) then Result := 'Não foi possível criar a pasta de instalação. Escolha outro local gravável.';
+  if not CreatePrivateDirectory(Dir,SA) then Result := 'Não foi possível criar a pasta de instalação. Escolher outro local gravável.';
  finally
   FreeSD(SA.Descriptor);
  end;
@@ -158,7 +161,7 @@ begin
  if not NormalDir(Root) then exit;
  if not FileExists(Root+'\caixas.xml') then exit;
  if SuppressibleMsgBox('Também excluir as gavetas, configurações, backups e cópias dos atalhos deste usuário?'+#13#10+#13#10+
-   'Escolha Não para mantê-los em uma futura instalação. Os programas e arquivos de destino não serão apagados.',
+   'Escolher Não para mantê-los em uma futura instalação. Os programas e arquivos de destino não serão apagados.',
    mbConfirmation,MB_YESNO or MB_DEFBUTTON2,IDNO) <> IDYES then exit;
  Links := Root+'\Atalhos';
  if NormalDir(Links) and FindFirst(Links+'\*',Info) then begin
@@ -183,6 +186,7 @@ begin
  end;
  DeleteFile(Root+'\caixas.xml');
  DeleteFile(Root+'\caixas.xml.bak');
+ DeleteFile(Root+'\central.xml');
  DeleteFile(Root+'\erro.log');
  RemoveDir(Root);
 end;

@@ -1,5 +1,13 @@
 # Histórico de alterações do Nicho
 
+## 1.1.0 — Central do Nicho, atualizações e recuperação
+
+- Cantos arredondados na central e o mesmo ícone da bandeja no cabeçalho.
+- Central de gavetas pelo ícone da bandeja, temas claro e escuro, ícones coloridos e ações de visibilidade e trava.
+- Consulta mensal opcional ao GitHub, verificação manual e confirmação antes da troca.
+- Validação de manifesto assinado e do SHA-256 do aplicativo.
+- Recuperador independente, backups locais, restauração do perfil e reversão após falhas.
+
 ## 1.0.3 — [versão 1.0.3](https://github.com/dev-davidandrade/nicho/releases/tag/v1.0.3)
 
 O Nicho preserva as posições salvas ao iniciar com outra resolução ou desconectar um monitor. As gavetas que ficam fora da tela são ajustadas temporariamente e voltam ao lugar quando a área de trabalho original retorna. Arrastar uma gaveta ou usar “Trazer caixas ao monitor principal” continua salvando a nova posição.

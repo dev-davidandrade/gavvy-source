@@ -19,7 +19,9 @@ public class Box {
  public string Title="Meus atalhos", Color="#192538";
  public double X,Y,W=360,H=246,Radius=18,Idle=5,Active=90;
  public bool Hide=true, Locked=false, Labels=true, Motion=true, Outline=true;
- public bool ClickOnly=false;
+ public bool ClickOnly=false, Concealed;
+ public int Badge=-1;
+ public Guid Id=Guid.NewGuid();
  public double IconSize=36, TitleSize=15, Delay=280;
  public double TitleIdle=100, TitleActive=100;
  public int Mode=0;
@@ -33,7 +35,7 @@ public class Box {
  public Box Clone(){return (Box)MemberwiseClone();}
  public Box StyledLike(Box source){
   var copy=source.Clone();
-  copy.Title=Title;copy.Files=Files;
+  copy.Id=Id;copy.Concealed=Concealed;copy.Badge=Badge;copy.Title=Title;copy.Files=Files;
   copy.X=X;copy.Y=Y;copy.W=W;copy.H=H;
   return copy;
  }
@@ -45,7 +47,7 @@ public class Box {
    try{
     string path=Store.Import(src);
     if(!Files.Contains(path,StringComparer.OrdinalIgnoreCase)){Files.Add(path);count++;}
-   }catch(Exception e){MessageBox.Show("Não foi possível guardar o atalho. Mantenha o original.\n"+e.Message,"Nicho");}
+   }catch(Exception e){MessageBox.Show("Não foi possível guardar o atalho. Manter o original.\n"+e.Message,"Nicho");}
   }
   return count;
  }
@@ -72,16 +74,21 @@ partial class Program {
    using(var file=File.Create(config+".tmp")) xml.Serialize(file,boxes);
    if(File.Exists(config)) File.Replace(config+".tmp",config,config+".bak");
    else File.Move(config+".tmp",config);
-   warned=false;
+   warned=false;RefreshCenter();
   }catch(Exception e){if(!warned){warned=true;MessageBox.Show("Não foi possível salvar as caixas.\n"+e.Message,"Nicho");}}
  }
  public static void Remove(PanelWindow w,Box b){
   if(MessageBox.Show("Excluir a caixa “"+b.Title+"”? Os arquivos originais serão mantidos.","Nicho",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
   windows.Remove(w);boxes.Remove(b);w.Close();Save();
-  if(windows.Count==0) tray.ShowBalloonTip(3500,"Nicho","Clique duas vezes aqui para criar uma caixa.",F.ToolTipIcon.Info);
+  if(windows.Count==0&&tray!=null) tray.ShowBalloonTip(3500,"Nicho","Abrir a central para criar uma gaveta.",F.ToolTipIcon.Info);
  }
  static PanelWindow Open(Box b){
-  var w=new PanelWindow(b);windows.Add(w);w.Show();w.Bottom();return w;
+  if(b.Badge<0)b.Badge=windows.Count%6;
+  var w=new PanelWindow(b);windows.Add(w);
+  if(b.Concealed)w.Opacity=0;
+  w.Show();w.Bottom();
+  if(b.Concealed){w.Hide();w.Opacity=1;}
+  return w;
  }
  public static void SaveStyle(Box original,Box style,bool all){
   int index=boxes.IndexOf(original);
@@ -96,6 +103,7 @@ partial class Program {
  public static void Create(){
   var a=SystemParameters.WorkArea;
   var b=new Box{X=a.Right-400,Y=a.Top+60};
+  if(defaultStyle!=null)b=b.StyledLike(defaultStyle);
   for(int i=0;i<80 && boxes.Any(o=>Math.Abs(o.X-b.X)<340&&Math.Abs(o.Y-b.Y)<230);i++){
    b.Y+=266;if(b.Y+250>a.Bottom){b.Y=a.Top+60;b.X-=380;}
    if(b.X<a.Left){b.X=a.Right-440;b.Y=a.Top+100;break;}
@@ -103,11 +111,10 @@ partial class Program {
   boxes.Add(b);var w=Open(b);Save();w.Peek();
  }
  static void OnUI(Action a){app.Dispatcher.BeginInvoke(a);}
- static void Reveal(){if(windows.Count==0)Create();else foreach(var w in windows) w.Peek();}
  [STAThread] static void Main(string[] args){
   app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
-  if(args.Contains("--test")){
-   try{RenderOptions.ProcessRenderMode=RenderMode.SoftwareOnly;Test();}catch(Exception e){
+  if(args.Contains("--test")||args.Contains("--preview")){
+   try{RenderOptions.ProcessRenderMode=RenderMode.SoftwareOnly;if(args.Contains("--preview"))PreviewCenter();else Test();}catch(Exception e){
     if(Directory.Exists(folder))File.WriteAllText(Path.Combine(folder,"test-error.txt"),e.ToString());
     Environment.Exit(1);
    }
@@ -122,7 +129,9 @@ partial class Program {
   wake=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\NichoReveal");
   newBox=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\NichoNewBox");
   if(!first){(createRequested?newBox:wake).Set();return;}
-  }catch(UnauthorizedAccessException){MessageBox.Show("O Nicho já está aberto em outro nível de permissão. Use o ícone perto do relógio.","Nicho");return;}
+  }catch(UnauthorizedAccessException){MessageBox.Show("O Nicho já está aberto em outro nível de permissão. Usar o ícone perto do relógio.","Nicho");return;}
+  LoadCenterPreferences();
+  if(!BeginUpdates(args))return;
   bool existing=File.Exists(config);
   if(existing)try{Load();}catch(Exception e){MessageBox.Show("Não foi possível abrir "+config+"\n"+e.Message,"Nicho");return;}
   if(!MigrateShortcuts())return;
@@ -133,7 +142,7 @@ partial class Program {
   foreach(var box in boxes)for(int i=0;i<box.Files.Count;i++){
    string src=box.Files[i];
    try{string copy=Store.Import(src);if(copy!=src){box.Files[i]=copy;migrated=true;}}
-   catch(Exception e){MessageBox.Show("Mantenha o original de "+src+"\n"+e.Message,"Nicho");}
+   catch(Exception e){MessageBox.Show("Manter o original de "+src+"\n"+e.Message,"Nicho");}
   }
   if(migrated){
    try{
@@ -147,27 +156,33 @@ partial class Program {
  }
  static void RunDesktop(bool existing,bool createRequested){
   var menu=new F.ContextMenuStrip();
-  menu.Items.Add("Nova caixa",null,delegate{OnUI(Create);});
-  menu.Items.Add("Mostrar caixas por 5 segundos",null,delegate{OnUI(Reveal);});
+  menu.Items.Add("Abrir Nicho",null,delegate{OnUI(delegate{ShowCenter();});});
+  menu.Items.Add("Criar gaveta",null,delegate{OnUI(Create);});
+  menu.Items.Add("Mostrar todas as gavetas",null,delegate{OnUI(ShowAll);});
+  menu.Items.Add("Travar todas as gavetas",null,delegate{OnUI(delegate{LockAll(true);});});
+  menu.Items.Add("Abrir configurações",null,delegate{OnUI(delegate{ShowCenter(2);});});
   menu.Items.Add("Trazer caixas ao monitor principal",null,delegate{OnUI(delegate{
    int i=0;foreach(var w in windows)w.Recover(i++);
    Save();
   });});
   Startup.Add(menu);
+  MaintenanceMenu(menu);
   menu.Items.Add("Sair",null,delegate{OnUI(delegate{Save();app.Shutdown();});});
-  tray=new F.NotifyIcon{Icon=D.Icon.ExtractAssociatedIcon(F.Application.ExecutablePath),Text="Nicho • Duplo clique para criar uma caixa",ContextMenuStrip=menu,Visible=true};
-  tray.DoubleClick+=delegate{OnUI(Create);};
+  tray=new F.NotifyIcon{Icon=D.Icon.ExtractAssociatedIcon(F.Application.ExecutablePath),Text="Nicho • Abrir central",ContextMenuStrip=menu,Visible=true};
+  tray.MouseClick+=delegate(object sender,F.MouseEventArgs e){if(e.Button==F.MouseButtons.Left)OnUI(TrayAction);};
   foreach(var b in boxes)Open(b);
-  if(!existing||createRequested)Create();else if(!Environment.GetCommandLineArgs().Contains("--startup"))Reveal();
+  if(!existing||createRequested)Create();
+  if(!createRequested&&trial==null&&!Environment.GetCommandLineArgs().Contains("--startup"))ShowCenter();
   var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
   timer.Tick+=delegate{
-   if(wake.WaitOne(0)) Reveal();
+   HandleUpdateExit();
+   if(wake.WaitOne(0)) ShowCenter();
    if(newBox.WaitOne(0)) Create();
    foreach(var w in windows.ToArray())w.Tick();
   };timer.Start();
   app.SessionEnding+=delegate{Save();};
   var hook=SetWinEventHook(3,3,IntPtr.Zero,OnForeground,0,0,2);
-  try{app.Run();}finally{if(hook!=IntPtr.Zero)UnhookWinEvent(hook);tray.Dispose();mutex.ReleaseMutex();}
+  try{app.Run();FinishUpdates();}finally{if(hook!=IntPtr.Zero)UnhookWinEvent(hook);tray.Dispose();mutex.ReleaseMutex();}
  }
  static void Test(){
   folder=Path.Combine(Path.GetTempPath(),"Nicho-"+Guid.NewGuid());
@@ -181,6 +196,7 @@ partial class Program {
   var other=new Box{Title="Outra",X=400,Y=70,W=142,H=436,Color="#334455"};
   other.Files.Add(exe);boxes.Add(other);
   var w=Open(boxes[0]);var second=Open(other);
+  TestCenter();
   w.Peek();w.UpdateLayout();w.Tick();w.Check();
   if(boxes[1]!=other||other.Color!="#334455")throw new Exception("single save");
   var style=boxes[0].Clone();style.Mode=2;style.TitlePosition=1;style.Locked=true;style.Delay=640;style.ClickOnly=true;
@@ -217,7 +233,7 @@ partial class PanelWindow:Window {
  Grid content=new Grid();
  TextBlock caption=new TextBlock();
  WrapPanel tiles=new WrapPanel();
- TextBlock empty=new TextBlock{Text="Arraste arquivos ou pastas para cá\nou clique em + para escolher",TextAlignment=TextAlignment.Center,VerticalAlignment=VerticalAlignment.Center,FontSize=14,LineHeight=23,Opacity=.85};
+ TextBlock empty=new TextBlock{Text="Arrastar arquivos ou pastas para cá\nou clicar em + para escolher",TextAlignment=TextAlignment.Center,VerticalAlignment=VerticalAlignment.Center,FontSize=14,LineHeight=23,Opacity=.85};
  DockPanel header=new DockPanel{Background=Brushes.Transparent};
  ScrollViewer scroll;
  bool resizing,external;
@@ -405,7 +421,7 @@ partial class PanelWindow:Window {
   if(!b.ClickOnly&&shown&&!headerPressed&&!editing&&!resizing&&!(popup!=null&&popup.IsOpen)&&DateTime.UtcNow>until&&!PointerOverDrawer())Display(false);
  }
  void EnterDrawer(){if(!editing&&!b.ClickOnly)Display(true);}
- public void Peek(){if(!IsWindowVisible(hwnd)||IsIconic(hwnd))ShowWindow(hwnd,4);if(b.ClickOnly)return;until=DateTime.UtcNow.AddSeconds(5);Display(true);}
+ public void Peek(){if(b.Concealed)return;if(!IsWindowVisible(hwnd)||IsIconic(hwnd))ShowWindow(hwnd,4);if(b.ClickOnly)return;until=DateTime.UtcNow.AddSeconds(5);Display(true);}
  // Keep display adjustments out of the serialized expanded rectangle.
  Vector screenOffset;
  DateTime? checkDisplayAt;
@@ -641,7 +657,7 @@ partial class PanelWindow:Window {
  void ShortcutMenu(string path){
   popup=NewMenu();
   Item("Remover da caixa",delegate{b.Files.Remove(path);RefreshTiles();Program.Save();});
-  Item("Personalizar caixa…",Settings);Item("Nova caixa",Program.Create);popup.IsOpen=true;
+  Item("Personalizar caixa…",Settings);Item("Criar gaveta",Program.Create);popup.IsOpen=true;
  }
  void Item(string name,Action action){
   var item=new MenuItem{Header=name,Padding=new Thickness(9,6,18,6)};item.Click+=delegate{Dispatcher.BeginInvoke(action);};popup.Items.Add(item);
@@ -653,7 +669,7 @@ partial class PanelWindow:Window {
   var line=new FrameworkElementFactory(typeof(Border));
   line.SetValue(Border.BackgroundProperty,Paint("#495267"));
   popup.Items.Add(new Separator{Height=1,Margin=new Thickness(12,4,12,4),Template=new ControlTemplate(typeof(Separator)){VisualTree=line}});
-  Item("Nova caixa",Program.Create);Item("Excluir caixa…",delegate{Program.Remove(this,b);});popup.IsOpen=true;
+  Item("Criar gaveta",Program.Create);Item("Excluir caixa…",delegate{Program.Remove(this,b);});popup.IsOpen=true;
  }
  static Brush Paint(string hex){return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));}
  void DismissOutside(ContextMenu menu,Point local){
@@ -720,7 +736,7 @@ partial class PanelWindow:Window {
   if(updated.ClickOnly&&!b.ClickOnly)shown=false;
   b=updated;StyleBox();RefreshTiles();
  }
- void Settings(){
+ public void Settings(){
   if(editing)return;
   bool wasOpen=b.ClickOnly&&shown;
   editing=true;Display(true,true);
@@ -765,7 +781,7 @@ partial class PanelWindow:Window {
   SliderFor(panel,"Fundo com mouse",5,100,b.Active,"%",v=>{b.Active=v;Display(true,true);preview.Content="Recolher";});
   var interactionRow=new DockPanel{Margin=new Thickness(0,12,0,0)};
   var interactionLabel=Label("Interação",13);interactionLabel.Width=149;interactionRow.Children.Add(interactionLabel);
-  var interaction=new ComboBox{ItemsSource=new[]{"Ao passar o mouse","Somente clique no título","Sempre aberta"},SelectedIndex=b.ClickOnly?1:b.Hide?0:2,Padding=new Thickness(6),FontSize=13};
+  var interaction=new ComboBox{ItemsSource=new[]{"Ao passar o mouse","Ao clicar no título","Manter aberta"},SelectedIndex=b.ClickOnly?1:b.Hide?0:2,Padding=new Thickness(6),FontSize=13};
   System.Windows.Automation.AutomationProperties.SetName(interaction,"Interação");
   interactionRow.Children.Add(interaction);panel.Children.Add(interactionRow);
   var delayPanel=new StackPanel();panel.Children.Add(delayPanel);
@@ -778,8 +794,8 @@ partial class PanelWindow:Window {
   };
   var opts=new UniformGrid{Columns=2,Margin=new Thickness(0,8,0,17)};
   Toggle(opts,"Animar abertura e fechamento",b.Motion,v=>b.Motion=v);
-  Toggle(opts,"Nomes dos atalhos",b.Labels,v=>{b.Labels=v;RefreshTiles();});
-  Toggle(opts,"Contorno suave",b.Outline,v=>{b.Outline=v;StyleBox();});
+  Toggle(opts,"Mostrar nomes dos atalhos",b.Labels,v=>{b.Labels=v;RefreshTiles();});
+  Toggle(opts,"Usar contorno suave",b.Outline,v=>{b.Outline=v;StyleBox();});
   Toggle(opts,"Travar posição e tamanho",b.Locked,v=>{b.Locked=v;StyleBox();});panel.Children.Add(opts);
   Timing(panel);
   bool applyAll=false;
@@ -823,7 +839,7 @@ partial class PanelWindow:Window {
   Display(b.ClickOnly?wasOpen:PointerOverDrawer());
  }
  class OwnerHandle:F.IWin32Window{public IntPtr Handle{get;set;}}
- static void Capture(FrameworkElement el,string name){
+ public static void Capture(FrameworkElement el,string name){
   el.UpdateLayout();
   var render=new System.Windows.Media.Imaging.RenderTargetBitmap((int)el.ActualWidth,(int)el.ActualHeight,96,96,PixelFormats.Pbgra32);
   render.Render(el);
