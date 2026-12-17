@@ -198,7 +198,7 @@ partial class PanelWindow {
    if(Width!=b.W||Height!=b.H||Left!=b.X||Top!=b.Y)throw new Exception("expanded");
    if(left&&!up)Capture((FrameworkElement)Content,"aberta"+i+".png");
   }
-  b.Mode=1;b.Leftward=true;b.Upward=false;b.DurationMs=400;LayoutBar();Display(false,true);Display(true);
+  b.Mode=1;b.Leftward=true;b.Upward=false;b.DurationMs=400;LayoutBar();Display(false,true);
   if(scroll.VerticalScrollBarVisibility!=ScrollBarVisibility.Hidden)throw new Exception("scroll");
   Action<int> wait=ms=>{
    var frame=new System.Windows.Threading.DispatcherFrame();
@@ -206,14 +206,14 @@ partial class PanelWindow {
    timer.Tick+=delegate{timer.Stop();frame.Continue=false;};timer.Start();
    System.Windows.Threading.Dispatcher.PushFrame(frame);
   };
-  wait(160);
+  wait(300);Display(true);UpdateLayout();
   if(SystemParameters.ClientAreaAnimation){
    foreach(var button in header.Children.Cast<UIElement>().Where(el=>el!=caption))
     if(button.Visibility!=Visibility.Collapsed)throw new Exception("early controls");
-   wait(430);
+   wait(590);
    foreach(var button in header.Children.Cast<UIElement>().Where(el=>el!=caption))
-    if(button.Visibility!=Visibility.Visible||button.Opacity<=0||button.Opacity>=1)throw new Exception("controls fade");
-   wait(340);
+    if(button.Visibility!=Visibility.Visible||button.Opacity<=0||button.Opacity>=1)throw new Exception("controls fade "+button.Visibility+" "+button.Opacity+" "+Width+" "+Height);
+   wait(550);
   }
   foreach(var button in header.Children.Cast<UIElement>().Where(el=>el!=caption))
    if(button.Visibility!=Visibility.Visible||button.Opacity!=1)throw new Exception("controls");

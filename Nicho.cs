@@ -105,7 +105,13 @@ partial class Program {
  static void Reveal(){if(windows.Count==0)Create();else foreach(var w in windows) w.Peek();}
  [STAThread] static void Main(string[] args){
   app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
-  if(args.Contains("--test")){Test();return;}
+  if(args.Contains("--test")){
+   try{RenderOptions.ProcessRenderMode=RenderMode.SoftwareOnly;Test();}catch(Exception e){
+    if(Directory.Exists(folder))File.WriteAllText(Path.Combine(folder,"test-error.txt"),e.ToString());
+    Environment.Exit(1);
+   }
+   return;
+  }
   bool createRequested=args.Contains("--new-box");
   AppDomain.CurrentDomain.UnhandledException+=(s,e)=>{try{File.AppendAllText(Path.Combine(folder,"erro.log"),DateTime.Now+" "+e.ExceptionObject+Environment.NewLine);}catch{}};
 
@@ -223,6 +229,66 @@ partial class PanelWindow:Window {
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,System.Text.StringBuilder s,int n);
  [DllImport("shell32.dll",CharSet=CharSet.Unicode)] static extern IntPtr SHGetFileInfo(string file,uint attr,out Info info,uint size,uint flags);
  [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
+ [DllImport("shell32.dll",CharSet=CharSet.Unicode)]
+ static extern uint ExtractIconEx(string path,int index,out IntPtr large,IntPtr small,uint count);
+ class IconRequest {
+  public string File;
+  public int Index;
+  public Image Target;
+  public bool Running;
+ }
+ readonly List<IconRequest> pendingIcons=new List<IconRequest>();
+ readonly Dictionary<string,ImageSource> resolvedIcons=new Dictionary<string,ImageSource>(StringComparer.OrdinalIgnoreCase);
+ DateTime nextIconRetry;
+ static IconRequest ReadIconRequest(string path,Image target){
+  if(!path.EndsWith(".url",StringComparison.OrdinalIgnoreCase))return null;
+  try{
+   if(new FileInfo(path).Length>65536)return null;
+   string file=null;int index=0;bool section=false;
+   foreach(string line in File.ReadLines(path,System.Text.Encoding.Default)){
+    string entry=line.Trim();
+    if(entry.StartsWith("[")){section=entry.Equals("[InternetShortcut]",StringComparison.OrdinalIgnoreCase);continue;}
+    if(!section)continue;
+    int split=entry.IndexOf('=');
+    if(split<1)continue;
+    string key=entry.Substring(0,split).Trim(),value=entry.Substring(split+1).Trim();
+    if(key.Equals("IconFile",StringComparison.OrdinalIgnoreCase))file=Environment.ExpandEnvironmentVariables(value.Trim('"'));
+    if(key.Equals("IconIndex",StringComparison.OrdinalIgnoreCase))int.TryParse(value,out index);
+   }
+   // Only read local resource files. Never follow a URL or a UNC icon path.
+   if(string.IsNullOrEmpty(file)||file.Length<4||!char.IsLetter(file[0])||file[1]!=':'||file[2]!='\\')return null;
+   if(!new[]{".exe",".ico",".dll",".icl"}.Contains(Path.GetExtension(file),StringComparer.OrdinalIgnoreCase))return null;
+   return new IconRequest{File=file,Index=index,Target=target};
+  }catch(IOException){return null;}catch(UnauthorizedAccessException){return null;}catch(ArgumentException){return null;}
+ }
+ static ImageSource ExtractResource(IconRequest r){
+  IntPtr handle=IntPtr.Zero;
+  try{
+   if(new DriveInfo(r.File.Substring(0,3)).DriveType==DriveType.Network||!File.Exists(r.File))return null;
+   if(ExtractIconEx(r.File,r.Index,out handle,IntPtr.Zero,1)!=1||handle==IntPtr.Zero)return null;
+   var result=Imaging.CreateBitmapSourceFromHIcon(handle,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+   result.Freeze();return result;
+  }catch(Exception){return null;}
+  finally{if(handle!=IntPtr.Zero)DestroyIcon(handle);}
+ }
+ static string IconKey(IconRequest r){return r.File+"|"+r.Index;}
+ void RetryIcons(){
+  if(pendingIcons.Count==0||DateTime.UtcNow<nextIconRetry)return;
+  nextIconRetry=DateTime.UtcNow.AddSeconds(30);
+  foreach(var request in pendingIcons){
+   if(request.Running)continue;
+   request.Running=true;
+   System.Threading.ThreadPool.QueueUserWorkItem(delegate{
+    var icon=ExtractResource(request);
+    Dispatcher.BeginInvoke(new Action(delegate{
+     request.Running=false;
+     if(icon==null||!pendingIcons.Remove(request))return;
+     resolvedIcons[IconKey(request)]=icon;
+     request.Target.Source=icon;
+    }));
+   });
+  }
+ }
  [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct Info{
   public IntPtr icon;public int index;public uint attributes;
   [MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)]public string name;
@@ -241,7 +307,7 @@ partial class PanelWindow:Window {
   using(var file=File.Create(Path.Combine(Program.DataFolder,"teste.png")))png.Save(file);
   Menu();popup.UpdateLayout();Capture(popup,"menu-caixa.png");CheckDismiss();
   ShortcutMenu(b.Files[0]);popup.UpdateLayout();Capture(popup,"menu-atalho.png");CheckDismiss();
-  CheckSorting();CheckExpansion();
+  CheckSorting();CheckExpansion();CheckLateIcon();
   var original=b;b=b.Clone();b.TitleIdle=0;b.TitleActive=65;
   Display(false,true);
   if(caption.Opacity!=0||surface.Opacity!=b.Idle/100)throw new Exception("idle title");
@@ -252,6 +318,29 @@ partial class PanelWindow:Window {
    Settings();
    if(editing||until>DateTime.UtcNow||shown!=PointerOverDrawer())throw new Exception("settings hover");
   }
+ }
+ void CheckLateIcon(){
+  var saved=b;
+  string exe=Path.Combine(Program.DataFolder,"late.exe"),url=Path.Combine(Program.DataFolder,"late.url");
+  File.WriteAllText(url,"[InternetShortcut]\r\nURL=https://example.com/\r\nIconFile="+exe+"\r\nIconIndex=0",System.Text.Encoding.Unicode);
+  b=b.Clone();b.Files=new List<string>{url};RefreshTiles();
+  Action wait=delegate{
+   var timeout=DateTime.UtcNow.AddSeconds(5);
+   while(pendingIcons.Any(r=>r.Running)&&DateTime.UtcNow<timeout){
+    Dispatcher.Invoke(DispatcherPriority.Background,new Action(delegate{}));
+    System.Threading.Thread.Sleep(5);
+   }
+  };
+  wait();
+  if(pendingIcons.Count!=1||pendingIcons[0].Running)throw new Exception("missing icon");
+  File.Copy(F.Application.ExecutablePath,exe);
+  bool handled=false;
+  Hook(hwnd,0x219,new IntPtr(0x8000),IntPtr.Zero,ref handled);
+  if(nextIconRetry>DateTime.UtcNow.AddSeconds(2))throw new Exception("arrival");
+  nextIconRetry=DateTime.MinValue;RetryIcons();wait();
+  if(pendingIcons.Count!=0||resolvedIcons.Count!=1)throw new Exception("retry");
+  RefreshTiles();if(pendingIcons.Count!=0)throw new Exception("cache");
+  b=saved;RefreshTiles();File.Delete(exe);File.Delete(url);
  }
  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h,uint cmd);
  [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
@@ -272,6 +361,7 @@ partial class PanelWindow:Window {
  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(D.Point point);
  bool PointerOverDrawer(){return hwnd!=IntPtr.Zero&&WindowFromPoint(F.Cursor.Position)==hwnd;}
  public void Tick(){
+  if(pendingIcons.Count!=0)RetryIcons();
   if(++ticks%3==0)RestoreDesktop();
   if(moving!=null)return;
   if(external){
@@ -338,6 +428,8 @@ partial class PanelWindow:Window {
    if(e.Effects==DragDropEffects.None&&e.Data.GetDataPresent(DataFormats.FileDrop))e.Effects=e.AllowedEffects&DragDropEffects.Copy;e.Handled=true;
  }
  IntPtr Hook(IntPtr h,int msg,IntPtr wp,IntPtr lp,ref bool handled){
+  // WM_DEVICECHANGE / DBT_DEVICEARRIVAL. Allow time for the drive letter to settle.
+  if(msg==0x219&&wp.ToInt32()==0x8000&&pendingIcons.Count>0)nextIconRetry=DateTime.UtcNow.AddSeconds(1);
   if(msg==5&&wp.ToInt32()==1)Dispatcher.BeginInvoke(DispatcherPriority.Send,new Action(RestoreDesktop));
   if(msg==0x21){handled=true;return new IntPtr(3);}return IntPtr.Zero;
  }
@@ -403,16 +495,30 @@ partial class PanelWindow:Window {
   editing=false;Bottom();
  }
  void RefreshTiles(){
+  pendingIcons.Clear();
+  var activeKeys=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
   tiles.Children.Clear();empty.Visibility=b.Files.Count==0?Visibility.Visible:Visibility.Collapsed;
   foreach(string path in b.Files){
    var stack=new StackPanel();
    var tile=new Border{Child=stack,Width=TileWidth,Height=b.IconSize+(b.Labels?53:17),Padding=new Thickness(3,6,3,0),CornerRadius=new CornerRadius(9),Background=Brushes.Transparent,ToolTip=path,Cursor=Cursors.Hand};
-   Info info;
-   SHGetFileInfo(path,0,out info,(uint)Marshal.SizeOf(typeof(Info)),0x100);
-   if(info.icon!=IntPtr.Zero){
-    try{stack.Children.Add(new Image{Source=Imaging.CreateBitmapSourceFromHIcon(info.icon,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions()),Width=b.IconSize,Height=b.IconSize});}
-    finally{DestroyIcon(info.icon);}
-   }else stack.Children.Add(new TextBlock{Text="?",FontSize=24,Height=36,TextAlignment=TextAlignment.Center});
+   var image=new Image{Width=b.IconSize,Height=b.IconSize};
+   var request=ReadIconRequest(path,image);
+   if(request!=null){
+    string key=IconKey(request);activeKeys.Add(key);
+    ImageSource cached;
+    if(resolvedIcons.TryGetValue(key,out cached))image.Source=cached;
+    else pendingIcons.Add(request);
+   }
+   if(image.Source==null){
+    Info info;
+    SHGetFileInfo(path,0,out info,(uint)Marshal.SizeOf(typeof(Info)),0x100);
+    if(info.icon!=IntPtr.Zero){
+     try{image.Source=Imaging.CreateBitmapSourceFromHIcon(info.icon,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());}
+     finally{DestroyIcon(info.icon);}
+    }
+   }
+   if(image.Source!=null||request!=null)stack.Children.Add(image);
+   else stack.Children.Add(new TextBlock{Text="?",FontSize=24,Height=36,TextAlignment=TextAlignment.Center});
    string name=Path.GetFileName(path);
    if(new[]{".lnk",".url",".exe"}.Contains(Path.GetExtension(path),StringComparer.OrdinalIgnoreCase))name=Path.GetFileNameWithoutExtension(path);
    if(b.Labels)stack.Children.Add(new TextBlock{Text=string.IsNullOrEmpty(name)?path:name,TextWrapping=TextWrapping.Wrap,TextTrimming=TextTrimming.CharacterEllipsis,Height=34,Margin=new Thickness(0,5,0,0),TextAlignment=TextAlignment.Center,FontSize=12});
@@ -425,6 +531,8 @@ partial class PanelWindow:Window {
    tile.MouseRightButtonUp+=(s,e)=>{e.Handled=true;ShortcutMenu(path);};
    EnableSorting(tile);tiles.Children.Add(tile);
   }
+  foreach(string key in resolvedIcons.Keys.Where(k=>!activeKeys.Contains(k)).ToArray())resolvedIcons.Remove(key);
+  nextIconRetry=DateTime.MinValue;RetryIcons();
  }
  void ShortcutMenu(string path){
   popup=NewMenu();
