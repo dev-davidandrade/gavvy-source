@@ -1,4 +1,4 @@
-﻿#define Version "1.0.2"
+#define Version "1.0.3"
 [Setup]
 AppId=Nicho.Desktop.1
 AppName=Nicho

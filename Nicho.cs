@@ -171,7 +171,8 @@ partial class Program {
  }
  static void Test(){
   folder=Path.Combine(Path.GetTempPath(),"Nicho-"+Guid.NewGuid());
-  var b=new Box{Title="Música & ação",X=-600,Y=60};
+  PanelWindow.CheckScreens();
+  var b=new Box{Title="Música & ação",X=60,Y=60};
   Store.Check(folder);
   string exe=F.Application.ExecutablePath;
   if(b.Add(new[]{exe,exe,Path.GetDirectoryName(exe),"inexistente"})!=2)throw new Exception("add");
@@ -188,7 +189,12 @@ partial class Program {
   if(target.Color!=style.Color||target.Mode!=2||target.TitlePosition!=1||!target.Locked||target.Delay!=640||!target.ClickOnly||
      target.Title!=other.Title||target.X!=other.X||target.Y!=other.Y||target.W!=142||target.H!=436||
      target.Files.Count!=1||target.Files[0]!=exe)throw new Exception("apply all");
-  second.Close();w.Close();
+  // A save during a temporary fallback must not persist the on-screen offset.
+  target.X=-50000;
+  var absent=Open(target);
+  absent.Peek();absent.UpdateLayout();Save();Load();
+  if(absent.Left<=-49000||boxes[1].X!=-50000)throw new Exception("temporary monitor fallback");
+  absent.Close();second.Close();w.Close();
   string original=Path.Combine(folder,"Atalho antigo.url");
   File.WriteAllText(original,"[InternetShortcut]\r\nURL=https://example.com/");
   boxes[0].Files.Add(original);Save();
@@ -384,6 +390,9 @@ partial class PanelWindow:Window {
  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(D.Point point);
  bool PointerOverDrawer(){return hwnd!=IntPtr.Zero&&WindowFromPoint(F.Cursor.Position)==hwnd;}
  public void Tick(){
+  if(checkDisplayAt.HasValue&&DateTime.UtcNow>=checkDisplayAt.Value&&!editing&&!headerPressed&&!resizing&&!external&&moving==null){
+   checkDisplayAt=null;Reposition();
+  }
   if(pendingIcons.Count!=0)RetryIcons();
   if(++ticks%3==0)RestoreDesktop();
   if(moving!=null)return;
@@ -397,12 +406,57 @@ partial class PanelWindow:Window {
  }
  void EnterDrawer(){if(!editing&&!b.ClickOnly)Display(true);}
  public void Peek(){if(!IsWindowVisible(hwnd)||IsIconic(hwnd))ShowWindow(hwnd,4);if(b.ClickOnly)return;until=DateTime.UtcNow.AddSeconds(5);Display(true);}
- public void Recover(int i){
-  var a=SystemParameters.WorkArea;int cols=Math.Max(1,(int)((a.Width-60)/380));Left=a.Left+36+(i%cols)*380;Top=a.Top+48+((i/cols)*270)%Math.Max(60,(int)a.Height-100);b.X=Left;b.Y=Top;Program.Save();Peek();
+ // Keep display adjustments out of the serialized expanded rectangle.
+ Vector screenOffset;
+ DateTime? checkDisplayAt;
+ static Vector OffsetFor(Box box,Rect[] areas){
+  var origin=new Point(box.X,box.Y);
+  var best=new Vector();
+  double distance=double.PositiveInfinity;
+  foreach(var area in areas){
+   // Prefer the closest usable screen, including monitors with negative origins.
+   double x=Math.Max(area.Left,Math.Min(box.X,area.Right-box.W));
+   double y=Math.Max(area.Top,Math.Min(box.Y,area.Bottom-box.H));
+   if(box.Leftward&&box.W>area.Width)x=area.Right-box.W;
+   if(box.Upward&&box.H>area.Height)y=area.Bottom-box.H;
+   var delta=new Point(x,y)-origin;
+   if(delta.LengthSquared<distance){best=delta;distance=delta.LengthSquared;}
+  }
+  return best;
  }
- void Record(){b.X=Left;b.Y=Top;Program.Save();}
+ void Reposition(){
+  var source=PresentationSource.FromVisual(this);
+  if(source==null)return;
+  var m=source.CompositionTarget.TransformFromDevice;
+  var areas=F.Screen.AllScreens.Select(s=>s.WorkingArea).Where(r=>r.Width>0&&r.Height>0)
+   .Select(r=>Rect.Transform(new Rect(r.X,r.Y,r.Width,r.Height),m)).ToArray();
+  screenOffset=OffsetFor(b,areas);
+  Expand(shown||!b.Hide,true);
+ }
+ public static void CheckScreens(){
+  var main=new Rect(0,0,2560,1392);
+  var small=new Rect(0,0,1920,1032);
+  var left=new Rect(-1920,0,1920,1032);
+  var game=new Box{X=2209,Y=10,W=340,H=148,Leftward=true};
+  var bottom=new Box{X=9,Y=1237,W=960,H=148};
+  var extra=new Box{X=-600,Y=60};
+  if(OffsetFor(game,new[]{small})!=new Vector(-629,0)||
+     OffsetFor(bottom,new[]{small})!=new Vector(0,-353)||
+     OffsetFor(extra,new[]{main})!=new Vector(600,0)||
+     OffsetFor(extra,new[]{main,left})!=new Vector()||
+     OffsetFor(game,new[]{main,left})!=new Vector()||
+     OffsetFor(game,new[]{main})!=new Vector()||OffsetFor(bottom,new[]{main})!=new Vector())
+   throw new Exception("monitor layout");
+ }
+ public void Recover(int i){
+  var a=SystemParameters.WorkArea;
+  int cols=Math.Max(1,(int)((a.Width-60)/380));
+  b.X=a.Left+36+(i%cols)*380;
+  b.Y=a.Top+48+((i/cols)*270)%Math.Max(60,(int)a.Height-100);
+  screenOffset=new Vector();Expand(shown||!b.Hide,true);Peek();
+ }
  void BeginHeader(Point screen){
-  headerPressed=true;dragging=false;start=screen;ox=b.X;oy=b.Y;
+  headerPressed=true;dragging=false;start=screen;ox=b.X+screenOffset.X;oy=b.Y+screenOffset.Y;
  }
  void MoveHeader(Vector delta){
   if(!headerPressed)return;
@@ -410,7 +464,7 @@ partial class PanelWindow:Window {
   dragging=true;
   if(b.Locked)return;
   // Move the expanded rectangle, even when the visible bar is anchored on the right or bottom.
-  b.X=ox+delta.X;b.Y=oy+delta.Y;
+  screenOffset=new Vector();b.X=ox+delta.X;b.Y=oy+delta.Y;
   Expand(shown||!b.Hide,true);
  }
  void EndHeader(bool released){
@@ -428,8 +482,8 @@ partial class PanelWindow:Window {
    hwnd=new WindowInteropHelper(this).Handle;
    SetWindowLong(hwnd,-20,GetWindowLong(hwnd,-20)|0x08000080);
    HwndSource.FromHwnd(hwnd).AddHook(Hook);
-   var m=PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice;
-   if(!F.Screen.AllScreens.Any(s=>s.WorkingArea.IntersectsWith(new D.Rectangle((int)(Left*m.M11),(int)(Top*m.M22),120,30))))Recover(0);
+   Reposition();
+   checkDisplayAt=DateTime.UtcNow.AddSeconds(3);
   };
   FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");var root=new Grid{ClipToBounds=true};Content=root;root.Children.Add(surface);root.Children.Add(content);
   content.Children.Add(header);
@@ -475,6 +529,9 @@ partial class PanelWindow:Window {
    if(e.Effects==DragDropEffects.None&&e.Data.GetDataPresent(DataFormats.FileDrop))e.Effects=e.AllowedEffects&DragDropEffects.Copy;e.Handled=true;
  }
  IntPtr Hook(IntPtr h,int msg,IntPtr wp,IntPtr lp,ref bool handled){
+  // Coalesce WM_DISPLAYCHANGE, WM_DPICHANGED and SPI_SETWORKAREA notifications.
+  if(msg==0x7e||msg==0x2e0||(msg==0x1a&&wp.ToInt32()==47))
+   checkDisplayAt=DateTime.UtcNow.AddMilliseconds(750);
   // WM_DEVICECHANGE / DBT_DEVICEARRIVAL. Allow time for the drive letter to settle.
   if(msg==0x219&&wp.ToInt32()==0x8000&&pendingIcons.Count>0)nextIconRetry=DateTime.UtcNow.AddSeconds(1);
   if(msg==5&&wp.ToInt32()==1)Dispatcher.BeginInvoke(DispatcherPriority.Send,new Action(RestoreDesktop));

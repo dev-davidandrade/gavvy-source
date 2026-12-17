@@ -58,10 +58,10 @@ partial class PanelWindow {
   edge.DragDelta+=(s,e)=>{
    double w=Math.Max(MinDrawerWidth,Width+dx*e.HorizontalChange),h=Math.Max(148,Height+dy*e.VerticalChange);
    if(dx<0)Left+=Width-w;if(dy<0)Top+=Height-h;
-   Width=b.W=w;Height=b.H=h;b.X=Left;b.Y=Top;
+   Width=b.W=w;Height=b.H=h;b.X=Left-screenOffset.X;b.Y=Top-screenOffset.Y;
    FitHeader(true);
   };
-  edge.DragCompleted+=delegate{resizing=false;Record();Bottom();};
+  edge.DragCompleted+=delegate{resizing=false;Program.Save();Bottom();};
   edges.Add(edge);root.Children.Add(edge);
  }
  readonly StackPanel actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
@@ -112,9 +112,9 @@ partial class PanelWindow {
   bool xFirst=(b.Mode==2)==open;
   bool snap=instant||!b.Motion||!SystemParameters.ClientAreaAnimation;
   MoveAxis(WidthProperty,w,snap,two,xFirst);
-  MoveAxis(LeftProperty,b.X+(b.Leftward?b.W-w:0),snap,two,xFirst);
+  MoveAxis(LeftProperty,b.X+screenOffset.X+(b.Leftward?b.W-w:0),snap,two,xFirst);
   MoveAxis(HeightProperty,h,snap,two,!xFirst);
-  MoveAxis(TopProperty,b.Y+(b.Upward?b.H-h:0),snap,two,!xFirst);
+  MoveAxis(TopProperty,b.Y+screenOffset.Y+(b.Upward?b.H-h:0),snap,two,!xFirst);
  }
  void MoveAxis(DependencyProperty prop,double target,bool snap,bool two,bool first){
   double from=(double)GetValue(prop);
