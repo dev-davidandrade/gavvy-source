@@ -19,6 +19,7 @@ public class Box {
  public string Title="Meus atalhos", Color="#192538";
  public double X,Y,W=360,H=246,Radius=18,Idle=5,Active=90;
  public bool Hide=true, Locked=false, Labels=true, Motion=true, Outline=true;
+ public bool ClickOnly=false;
  public double IconSize=36, TitleSize=15, Delay=280;
  public double TitleIdle=100, TitleActive=100;
  public int Mode=0;
@@ -181,10 +182,10 @@ partial class Program {
   var w=Open(boxes[0]);var second=Open(other);
   w.Peek();w.UpdateLayout();w.Tick();w.Check();
   if(boxes[1]!=other||other.Color!="#334455")throw new Exception("single save");
-  var style=boxes[0].Clone();style.Mode=2;style.TitlePosition=1;style.Locked=true;style.Delay=640;
+  var style=boxes[0].Clone();style.Mode=2;style.TitlePosition=1;style.Locked=true;style.Delay=640;style.ClickOnly=true;
   SaveStyle(boxes[0],style,true);Load();
   var target=boxes[1];
-  if(target.Color!=style.Color||target.Mode!=2||target.TitlePosition!=1||!target.Locked||target.Delay!=640||
+  if(target.Color!=style.Color||target.Mode!=2||target.TitlePosition!=1||!target.Locked||target.Delay!=640||!target.ClickOnly||
      target.Title!=other.Title||target.X!=other.X||target.Y!=other.Y||target.W!=142||target.H!=436||
      target.Files.Count!=1||target.Files[0]!=exe)throw new Exception("apply all");
   second.Close();w.Close();
@@ -216,7 +217,7 @@ partial class PanelWindow:Window {
  bool resizing,external;
  IntPtr hwnd;
  DateTime until;
- bool shown,editing,dragging;
+ bool shown,editing,dragging,headerPressed;
  Point start;
  double ox,oy;
  ContextMenu popup;
@@ -307,7 +308,7 @@ partial class PanelWindow:Window {
   using(var file=File.Create(Path.Combine(Program.DataFolder,"teste.png")))png.Save(file);
   Menu();popup.UpdateLayout();Capture(popup,"menu-caixa.png");CheckDismiss();
   ShortcutMenu(b.Files[0]);popup.UpdateLayout();Capture(popup,"menu-atalho.png");CheckDismiss();
-  CheckSorting();CheckExpansion();CheckLateIcon();
+  CheckSorting();CheckExpansion();CheckLateIcon();CheckClickMode();
   var original=b;b=b.Clone();b.TitleIdle=0;b.TitleActive=65;
   Display(false,true);
   if(caption.Opacity!=0||surface.Opacity!=b.Idle/100)throw new Exception("idle title");
@@ -318,6 +319,28 @@ partial class PanelWindow:Window {
    Settings();
    if(editing||until>DateTime.UtcNow||shown!=PointerOverDrawer())throw new Exception("settings hover");
   }
+ }
+ void CheckClickMode(){
+  var saved=b;b=b.Clone();b.Motion=false;b.Hide=true;b.ClickOnly=true;
+  foreach(bool locked in new[]{false,true})foreach(int mode in new[]{0,1,2}){
+   b.Mode=mode;b.Locked=locked;b.Leftward=true;b.Upward=true;
+   StyleBox();Display(false,true);
+   EnterDrawer();Peek();if(shown)throw new Exception("click hover");
+   BeginHeader(new Point());EndHeader(true);
+   until=DateTime.MinValue;Tick();
+   if(!shown||Height!=b.H||Width!=b.W)throw new Exception("click open");
+   BeginHeader(new Point());EndHeader(true);EnterDrawer();
+   if(shown)throw new Exception("click close");
+   double x=b.X,y=b.Y,left=Left,top=Top;
+   BeginHeader(new Point());MoveHeader(new Vector(24,12));EndHeader(true);
+   double dx=locked?0:24,dy=locked?0:12;
+   if(shown||b.X!=x+dx||b.Y!=y+dy||Left!=left+dx||Top!=top+dy)throw new Exception("click drag");
+   BeginHeader(new Point());EndHeader(false);
+   if(shown)throw new Exception("cancel capture");
+  }
+  b.ClickOnly=false;EnterDrawer();if(!shown)throw new Exception("hover");
+  b.Hide=false;Display(false,true);if(Height!=b.H||Width!=b.W)throw new Exception("always open");
+  b=saved;StyleBox();
  }
  void CheckLateIcon(){
   var saved=b;
@@ -370,13 +393,33 @@ partial class PanelWindow:Window {
    if((F.Control.MouseButtons&(F.MouseButtons.Left|F.MouseButtons.Right))!=0&&local.X>=-3&&local.Y>=-3&&local.X<=ActualWidth+3&&local.Y<=ActualHeight+3)return;
    external=false;until=DateTime.UtcNow.AddMilliseconds(b.Delay);
   }
-  if(shown&&!dragging&&!editing&&!resizing&&!(popup!=null&&popup.IsOpen)&&DateTime.UtcNow>until&&!PointerOverDrawer())Display(false);
+  if(!b.ClickOnly&&shown&&!headerPressed&&!editing&&!resizing&&!(popup!=null&&popup.IsOpen)&&DateTime.UtcNow>until&&!PointerOverDrawer())Display(false);
  }
- public void Peek(){if(!IsWindowVisible(hwnd)||IsIconic(hwnd))ShowWindow(hwnd,4);until=DateTime.UtcNow.AddSeconds(5);Display(true);}
+ void EnterDrawer(){if(!editing&&!b.ClickOnly)Display(true);}
+ public void Peek(){if(!IsWindowVisible(hwnd)||IsIconic(hwnd))ShowWindow(hwnd,4);if(b.ClickOnly)return;until=DateTime.UtcNow.AddSeconds(5);Display(true);}
  public void Recover(int i){
   var a=SystemParameters.WorkArea;int cols=Math.Max(1,(int)((a.Width-60)/380));Left=a.Left+36+(i%cols)*380;Top=a.Top+48+((i/cols)*270)%Math.Max(60,(int)a.Height-100);b.X=Left;b.Y=Top;Program.Save();Peek();
  }
  void Record(){b.X=Left;b.Y=Top;Program.Save();}
+ void BeginHeader(Point screen){
+  headerPressed=true;dragging=false;start=screen;ox=b.X;oy=b.Y;
+ }
+ void MoveHeader(Vector delta){
+  if(!headerPressed)return;
+  if(!dragging&&Math.Abs(delta.X)<SystemParameters.MinimumHorizontalDragDistance&&Math.Abs(delta.Y)<SystemParameters.MinimumVerticalDragDistance)return;
+  dragging=true;
+  if(b.Locked)return;
+  // Move the expanded rectangle, even when the visible bar is anchored on the right or bottom.
+  b.X=ox+delta.X;b.Y=oy+delta.Y;
+  Expand(shown||!b.Hide,true);
+ }
+ void EndHeader(bool released){
+  if(!headerPressed)return;
+  bool moved=dragging;
+  headerPressed=dragging=false;
+  if(moved&&!b.Locked){Program.Save();Bottom();}
+  if(!moved&&released&&b.ClickOnly)Display(!shown);
+ }
  public PanelWindow(Box box){
   b=box;WindowStyle=WindowStyle.None;AllowsTransparency=true;ShowInTaskbar=false;ShowActivated=false;ResizeMode=ResizeMode.NoResize;
   Background=new SolidColorBrush(Color.FromArgb(1,0,0,0));WindowStartupLocation=WindowStartupLocation.Manual;
@@ -397,21 +440,25 @@ partial class PanelWindow:Window {
   header.Children.Add(caption);
   caption.Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=5,ShadowDepth=1,Opacity=.72};
   header.MouseLeftButtonDown+=(s,e)=>{
-   if(b.Locked)return;
-   Display(true,true);dragging=true;start=PointToScreen(e.GetPosition(this));ox=Left;oy=Top;header.CaptureMouse();
+   if(editing||(b.Locked&&!b.ClickOnly))return;
+   if(header.CaptureMouse()){BeginHeader(PointToScreen(e.GetPosition(this)));e.Handled=true;}
   };
   header.MouseMove+=(s,e)=>{
-   if(!dragging)return;
+   if(!headerPressed)return;
    var delta=PointToScreen(e.GetPosition(this))-start;
    var transform=PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice;
-   delta=transform.Transform(delta);Left=ox+delta.X;Top=oy+delta.Y;
+   MoveHeader(transform.Transform(delta));
   };
-  header.MouseLeftButtonUp+=delegate{header.ReleaseMouseCapture();};
-  header.LostMouseCapture+=delegate{if(dragging){dragging=false;Record();Bottom();}};
+  header.MouseLeftButtonUp+=(s,e)=>{
+   if(!headerPressed)return;
+   EndHeader(new Rect(header.RenderSize).Contains(e.GetPosition(header)));
+   header.ReleaseMouseCapture();e.Handled=true;
+  };
+  header.LostMouseCapture+=delegate{EndHeader(false);};
   scroll=new ScrollViewer{Margin=new Thickness(0,4,0,10),Content=tiles,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
   Grid.SetRow(scroll,1);Grid.SetRow(empty,1);content.Children.Add(scroll);content.Children.Add(empty);
   Edges(root);
-  MouseEnter+=delegate{if(!editing)Display(true);};
+  MouseEnter+=delegate{EnterDrawer();};
   MouseLeave+=delegate{if(!external)until=DateTime.UtcNow.AddMilliseconds(b.Delay);};
   MouseRightButtonUp+=delegate{Menu();};
   AllowDrop=true;
@@ -423,7 +470,7 @@ partial class PanelWindow:Window {
   StyleBox();RefreshTiles();
  }
  void DragFiles(object sender,DragEventArgs e){
-  if(e.Data.GetDataPresent(DataFormats.FileDrop)){external=true;Display(true);until=DateTime.UtcNow.AddMilliseconds(500);}
+  if(e.Data.GetDataPresent(DataFormats.FileDrop)){external=true;EnterDrawer();until=DateTime.UtcNow.AddMilliseconds(500);}
   e.Effects=e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Link & e.AllowedEffects:DragDropEffects.None;
    if(e.Effects==DragDropEffects.None&&e.Data.GetDataPresent(DataFormats.FileDrop))e.Effects=e.AllowedEffects&DragDropEffects.Copy;e.Handled=true;
  }
@@ -448,7 +495,7 @@ partial class PanelWindow:Window {
   surface.BorderBrush=new SolidColorBrush(Color.FromArgb(52,216,231,255));
   caption.FontSize=b.TitleSize;surface.Background=new SolidColorBrush(c);surface.CornerRadius=new CornerRadius(b.Radius);
   Foreground=(c.R*299+c.G*587+c.B*114>158000)?Brushes.Black:Brushes.White;
-  caption.Text=b.Title;caption.Cursor=b.Locked?Cursors.Arrow:Cursors.SizeAll;
+  caption.Text=b.Title;header.Cursor=caption.Cursor=b.ClickOnly?Cursors.Hand:b.Locked?Cursors.Arrow:Cursors.SizeAll;
   LayoutBar();
   Display(shown,true);
  }
@@ -613,10 +660,12 @@ partial class PanelWindow:Window {
  }
  int testExit;
  public void ApplyStyle(Box updated){
+  if(updated.ClickOnly&&!b.ClickOnly)shown=false;
   b=updated;StyleBox();RefreshTiles();
  }
  void Settings(){
   if(editing)return;
+  bool wasOpen=b.ClickOnly&&shown;
   editing=true;Display(true,true);
   var saved=b;b=b.Clone();
   var panel=new StackPanel{Margin=new Thickness(24,18,24,20)};
@@ -657,9 +706,20 @@ partial class PanelWindow:Window {
   SliderFor(panel,"Tamanho dos ícones",24,64,b.IconSize," px",v=>{b.IconSize=v;LayoutBar();Display(true,true);preview.Content="Recolher";RefreshTiles();});
   SliderFor(panel,"Fundo em repouso",0,100,b.Idle,"%",v=>{b.Idle=v;Display(false,true);preview.Content="Expandir";});
   SliderFor(panel,"Fundo com mouse",5,100,b.Active,"%",v=>{b.Active=v;Display(true,true);preview.Content="Recolher";});
-  SliderFor(panel,"Tempo para fechar",0,1500,b.Delay," ms",v=>b.Delay=v);
+  var interactionRow=new DockPanel{Margin=new Thickness(0,12,0,0)};
+  var interactionLabel=Label("Interação",13);interactionLabel.Width=149;interactionRow.Children.Add(interactionLabel);
+  var interaction=new ComboBox{ItemsSource=new[]{"Ao passar o mouse","Somente clique no título","Sempre aberta"},SelectedIndex=b.ClickOnly?1:b.Hide?0:2,Padding=new Thickness(6),FontSize=13};
+  System.Windows.Automation.AutomationProperties.SetName(interaction,"Interação");
+  interactionRow.Children.Add(interaction);panel.Children.Add(interactionRow);
+  var delayPanel=new StackPanel();panel.Children.Add(delayPanel);
+  SliderFor(delayPanel,"Tempo para fechar",0,1500,b.Delay," ms",v=>b.Delay=v);
+  delayPanel.Visibility=interaction.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;
+  interaction.SelectionChanged+=delegate{
+   b.ClickOnly=interaction.SelectedIndex==1;b.Hide=interaction.SelectedIndex!=2;
+   delayPanel.Visibility=interaction.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;
+   Display(!b.Hide,true);preview.Content=shown?"Recolher":"Expandir";
+  };
   var opts=new UniformGrid{Columns=2,Margin=new Thickness(0,8,0,17)};
-  Toggle(opts,"Recolher ao sair",b.Hide,v=>{b.Hide=v;Display(false,true);preview.Content="Expandir";});
   Toggle(opts,"Animar abertura e fechamento",b.Motion,v=>b.Motion=v);
   Toggle(opts,"Nomes dos atalhos",b.Labels,v=>{b.Labels=v;RefreshTiles();});
   Toggle(opts,"Contorno suave",b.Outline,v=>{b.Outline=v;StyleBox();});
@@ -686,6 +746,12 @@ partial class PanelWindow:Window {
   ok.Click+=delegate{dialog.DialogResult=true;};DockPanel.SetDock(ok,Dock.Right);footer.Children.Add(ok);
   var cancel=Btn("Cancelar","#313C51");cancel.IsCancel=true;cancel.HorizontalAlignment=HorizontalAlignment.Left;footer.Children.Add(cancel);panel.Children.Add(footer);
   if(Environment.GetCommandLineArgs().Contains("--test"))dialog.ContentRendered+=delegate{
+   interaction.SelectedIndex=1;
+   if(!b.ClickOnly||!b.Hide||delayPanel.Visibility!=Visibility.Collapsed)throw new Exception("click selection");
+   interaction.SelectedIndex=2;
+   if(b.ClickOnly||b.Hide)throw new Exception("always selection");
+   interaction.SelectedIndex=0;
+   if(b.ClickOnly||!b.Hide||delayPanel.Visibility!=Visibility.Visible)throw new Exception("hover selection");
    if(testExit==0){Capture((FrameworkElement)dialog.Content,"opcoes.png");dialog.DialogResult=true;}
    else if(testExit==1)dialog.DialogResult=false;
    else dialog.Close();
@@ -697,7 +763,7 @@ partial class PanelWindow:Window {
   editing=false;StyleBox();RefreshTiles();Bottom();
   // Closing the editor should never trigger the five-second tray preview.
   until=DateTime.MinValue;
-  Display(PointerOverDrawer());
+  Display(b.ClickOnly?wasOpen:PointerOverDrawer());
  }
  class OwnerHandle:F.IWin32Window{public IntPtr Handle{get;set;}}
  static void Capture(FrameworkElement el,string name){

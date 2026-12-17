@@ -14,7 +14,7 @@ $names='Local\NichoQA721'
 Copy-Item "$env:LOCALAPPDATA\Nicho\caixas.xml" $qa
 $orig=Get-FileHash "$env:LOCALAPPDATA\Nicho\caixas.xml"
 [xml]$before=Get-Content "$qa\caixas.xml" -Raw
-$setup="$temp\dist\Nicho-Setup-1.0.1.exe"
+$setup="$temp\dist\Nicho-Setup-1.0.2.exe"
 $menu='HKCU:\Software\Classes\DesktopBackground\Shell\NichoQA721.NewBox\command'
 $login='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $net="$env:windir\Microsoft.NET\Framework64\v4.0.30319"

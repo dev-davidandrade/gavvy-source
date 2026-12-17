@@ -1,5 +1,17 @@
 # Histórico de alterações do Nicho
 
+## 1.0.2 — [versão 1.0.2](https://github.com/dev-davidandrade/nicho/releases/tag/v1.0.2)
+
+### Novo recurso — abertura e fechamento por clique
+
+Em **Personalizar → Interação**, escolha **Somente clique no título**. Um clique abre e o próximo recolhe. A gaveta permanece no estado escolhido quando o ponteiro sai ou o usuário clica fora dela. A trava de posição permite o clique e impede o arraste. Nas gavetas destravadas, mover o título preserva o estado aberto ou fechado.
+
+O seletor substitui **Recolher ao sair** e mantém os modos **Ao passar o mouse** e **Sempre aberta**. A escolha é individual, pode ser aplicada em lote e é salva no perfil. No modo por clique, as gavetas iniciam recolhidas.
+
+Os testes internos cobriram os três tipos de expansão, a trava de posição, o arraste, a alternância por clique, os modos anteriores e o salvamento em lote. O instalador local preservou o perfil e as integrações do Windows.
+
+SHA-256 de `Nicho-Setup-1.0.2.exe` — `798a2e26d4da04e814cea3ec3021a201b0e8db47f1c77371a796f067c48df7c7`.
+
 ## 1.0.1 — [versão 1.0.1](https://github.com/dev-davidandrade/nicho/releases/tag/v1.0.1)
 
 ### Correção dos ícones de jogos
