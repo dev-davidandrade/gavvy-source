@@ -1,5 +1,11 @@
 # Histórico de alterações do Gavvy
 
+## 1.2.1 — Correções nos menus e nas animações
+
+- Remover a faixa branca atrás dos ícones no tema escuro.
+- Ajustar o contraste do item destacado nos menus de ícones e de ações da central.
+- Corrigir uma diferença ocasional de um pixel no tamanho da gaveta ao terminar a animação.
+
 ## 1.2.0 — Gavvy
 
 - Nova identidade no app, instalador, recuperador e links públicos.

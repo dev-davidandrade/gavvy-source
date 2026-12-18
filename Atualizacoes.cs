@@ -9,8 +9,8 @@ using F=System.Windows.Forms;
 using System.Linq;
 #endif
 
-[assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
-[assembly:System.Reflection.AssemblyFileVersion("1.2.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.2.1.0")]
+[assembly:System.Reflection.AssemblyFileVersion("1.2.1.0")]
 
 [assembly:System.Reflection.AssemblyProduct("Gavvy")]
 [assembly:System.Reflection.AssemblyCompany("David Daniel")]

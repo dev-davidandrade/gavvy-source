@@ -1,7 +1,7 @@
 $ErrorActionPreference='Stop'
 $testroot=Join-Path $env:TEMP 'Ensaio Gavvy instalação 7AD2'
 New-Item -ItemType Directory -Force -Path $testroot | Out-Null
-$setup=Join-Path $PWD 'dist\Gavvy-Setup-1.2.0.exe'
+$setup=Join-Path $PWD 'dist\Gavvy-Setup-1.2.1.exe'
 $default=Join-Path $env:ProgramData 'Gavvy'
 $custom=Join-Path $testroot 'Aplicação em português\Gavvy'
 $key='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Gavvy.Desktop.1_is1'

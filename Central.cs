@@ -100,6 +100,9 @@ partial class Program {
     PanelWindow.Capture((FrameworkElement)c.Content,"central-"+i+".png");
    }
    c.CheckLayout();
+   for(theme=0;theme<=1;theme++){
+    c.Go(1);c.UpdateLayout();c.CaptureBadgeMenu();
+   }
    theme=0;c.Height=624;c.Go(0);c.UpdateLayout();
    c.CheckStyleSelection();
    c.Close();
@@ -309,20 +312,53 @@ partial class Program {
    return new Border{Child=tile,Width=60,Height=54,Background=new SolidColorBrush(Color.FromArgb(light?(byte)65:(byte)44,color.Color.R,color.Color.G,color.Color.B)),CornerRadius=new CornerRadius(10)};
   }
   ContextMenu PopupMenu(){
-   var menu=new ContextMenu{Background=card,Foreground=ink,BorderBrush=line,Padding=new Thickness(5)};
+   var menu=new ContextMenu{Background=card,Foreground=ink,BorderBrush=line,Padding=new Thickness(5),FontSize=14,MinWidth=166};
+   // The system ContextMenu paints a light icon gutter even with a dark Background.
+   menu.Template=(ControlTemplate)System.Windows.Markup.XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ContextMenu'>
+    <Border Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' CornerRadius='10' Padding='{TemplateBinding Padding}' SnapsToDevicePixels='True'>
+     <ItemsPresenter KeyboardNavigation.DirectionalNavigation='Cycle'/>
+    </Border></ControlTemplate>");
    var style=new Style(typeof(MenuItem));
    style.Setters.Add(new Setter(Control.ForegroundProperty,ink));
+   style.Setters.Add(new Setter(Control.BackgroundProperty,Brushes.Transparent));
+   style.Setters.Add(new Setter(Control.TemplateProperty,System.Windows.Markup.XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='MenuItem'>
+    <Border Background='{TemplateBinding Background}' CornerRadius='6' Padding='{TemplateBinding Padding}'>
+     <DockPanel>
+      <ContentPresenter Name='Symbol' ContentSource='Icon' VerticalAlignment='Center' Margin='0,0,10,0'/>
+      <ContentPresenter ContentSource='Header' VerticalAlignment='Center' TextElement.Foreground='{TemplateBinding Foreground}'/>
+     </DockPanel>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property='Icon' Value='{x:Null}' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+      <Setter TargetName='Symbol' Property='Visibility' Value='Collapsed'/>
+     </Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate>")));
    var over=new Trigger{Property=MenuItem.IsHighlightedProperty,Value=true};
-   over.Setters.Add(new Setter(Control.ForegroundProperty,Brushes.Black));style.Triggers.Add(over);
-   menu.ItemContainerStyle=style;return menu;
+   over.Setters.Add(new Setter(Control.BackgroundProperty,hover));style.Triggers.Add(over);
+   menu.Resources[typeof(MenuItem)]=style;
+   return menu;
   }
-  void ChooseBadge(Box b,Button anchor){
+  ContextMenu BadgeMenu(Box b){
    var menu=PopupMenu();
    for(int i=0;i<names.Length;i++){
     int index=i;
-    var item=new MenuItem{Header=names[i],Icon=new Viewbox{Child=Badge(i),Width=18,Height=18}};
+    var item=new MenuItem{Header=names[i],Padding=new Thickness(9,5,14,5),Icon=new Viewbox{Child=Badge(i),Width=25,Height=23}};
     item.Click+=delegate{b.Badge=index;Save();};menu.Items.Add(item);
    }
+   return menu;
+  }
+  public void CaptureBadgeMenu(){
+   var menu=BadgeMenu(boxes[0]);
+   menu.PlacementTarget=this;
+   menu.IsOpen=true;
+   try{
+    menu.UpdateLayout();
+    PanelWindow.Capture(menu,light?"icones-claro.png":"icones-escuro.png");
+   }finally{menu.IsOpen=false;}
+  }
+  void ChooseBadge(Box b,Button anchor){
+   var menu=BadgeMenu(b);
    menu.PlacementTarget=anchor;menu.IsOpen=true;
   }
   void DrawBoxes(){
@@ -365,7 +401,8 @@ partial class Program {
    item("Personalizar e renomear…",w.Settings);
    item("Localizar na área de trabalho",delegate{w.SetVisible(true);Save();WindowState=WindowState.Minimized;});
    item("Escolher ícone…",delegate{ChooseBadge(b,anchor);});
-   menu.Items.Add(new Separator());
+   menu.Items.Add(new Separator{Background=line,Margin=new Thickness(8,4,8,4),Height=1,
+    Template=(ControlTemplate)System.Windows.Markup.XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Separator'><Border Background='{TemplateBinding Background}'/></ControlTemplate>")});
    item("Excluir gaveta…",delegate{Remove(w,b);});menu.PlacementTarget=anchor;menu.IsOpen=true;
   }
   void Description(string s){

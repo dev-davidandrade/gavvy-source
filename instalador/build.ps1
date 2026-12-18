@@ -14,8 +14,8 @@ if (!$test.WaitForExit(30000) -or $test.ExitCode -ne 0) {throw 'Falha nos testes
 if($Certificate){
  & $compiler /Q .\Gavvy.iss
 }elseif($Local){
- & $compiler /Q /FGavvy-Setup-1.2.0-LOCAL .\Gavvy.iss
+ & $compiler /Q /FGavvy-Setup-1.2.1-LOCAL .\Gavvy.iss
 }else{
- & $compiler /Q /FGavvy-Setup-1.2.0-TESTE .\Gavvy.iss
+ & $compiler /Q /FGavvy-Setup-1.2.1-TESTE .\Gavvy.iss
 }
 if ($LASTEXITCODE) {throw 'Falha ao gerar o instalador'}

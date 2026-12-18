@@ -1,4 +1,4 @@
-#define Version "1.2.0"
+#define Version "1.2.1"
 [Setup]
 AppId=Gavvy.Desktop.1
 AppName=Gavvy

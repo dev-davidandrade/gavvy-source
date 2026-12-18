@@ -103,7 +103,9 @@ partial class PanelWindow {
   }
  }
  // X,Y,W,H always describe the expanded rectangle. Reverse both phases on close.
+ int motionSequence;
  void Expand(bool open,bool instant){
+  motionSequence++;
   FitHeader(open);
   bool side=SideTitle;
   double w=open?b.W:side?46:b.Mode==0?b.W:Math.Min(b.Bar,b.W);
@@ -124,6 +126,13 @@ partial class PanelWindow {
   frames.KeyFrames.Add(new DiscreteDoubleKeyFrame(from,KeyTime.FromTimeSpan(TimeSpan.Zero)));
   if(two&&!first)frames.KeyFrames.Add(new DiscreteDoubleKeyFrame(from,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(DurationMs*.5))));
   frames.KeyFrames.Add(new EasingDoubleKeyFrame(target,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(two&&first?DurationMs*.5:DurationMs)),new CubicEase{EasingMode=EasingMode.EaseOut}));
+  // A WPF window can retain a rounded native size from the penultimate frame.
+  int sequence=motionSequence;
+  frames.Completed+=delegate{
+   if(sequence!=motionSequence)return;
+   BeginAnimation(prop,null);
+   SetValue(prop,target);
+  };
   BeginAnimation(prop,frames);
  }
  int DurationMs {get{return b.DurationMs>0?b.DurationMs:b.Mode==0?180:320;}}
