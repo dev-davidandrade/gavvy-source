@@ -10,13 +10,14 @@ using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using F=System.Windows.Forms;
 
+#if !STORE
 static class Startup {
  const string run=@"Software\Microsoft\Windows\CurrentVersion\Run";
  static string Command {get{return "\""+F.Application.ExecutablePath+"\" --startup";}}
- public static bool Enabled {get{return (string)Registry.GetValue(@"HKEY_CURRENT_USER\"+run,"Nicho",null)==Command;}}
+ public static bool Enabled {get{return (string)Registry.GetValue(@"HKEY_CURRENT_USER\"+run,"Gavvy",null)==Command;}}
  public static void Toggle(){
   using(var key=Registry.CurrentUser.CreateSubKey(run)){
-   if(Enabled)key.DeleteValue("Nicho",false);else key.SetValue("Nicho",Command);
+   if(Enabled)key.DeleteValue("Gavvy",false);else key.SetValue("Gavvy",Command);
   }
  }
  public static void Add(F.ContextMenuStrip menu){
@@ -27,13 +28,14 @@ static class Startup {
    try{
     Toggle();
     login.Checked=Enabled;
-   }catch(Exception e){MessageBox.Show(e.Message,"Nicho");}
+   }catch(Exception e){MessageBox.Show(e.Message,Program.Product);}
   };
   menu.Opening+=delegate{login.Checked=Enabled;};
   menu.Items.Add(login);menu.Items.Add(new F.ToolStripSeparator());
  }
 }
 
+#endif
 partial class Program {
  delegate void WinEvent(IntPtr hook,uint evt,IntPtr h,int obj,int child,uint thread,uint time);
  [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min,uint max,IntPtr dll,WinEvent proc,uint pid,uint thread,uint flags);

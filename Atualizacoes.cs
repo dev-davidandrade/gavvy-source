@@ -9,15 +9,17 @@ using F=System.Windows.Forms;
 using System.Linq;
 #endif
 
-[assembly:System.Reflection.AssemblyVersion("1.1.0.0")]
-[assembly:System.Reflection.AssemblyFileVersion("1.1.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("1.2.0.0")]
 
+[assembly:System.Reflection.AssemblyProduct("Gavvy")]
+[assembly:System.Reflection.AssemblyCompany("David Daniel")]
 static class UpdatePaths {
  public static readonly string Home=AppDomain.CurrentDomain.BaseDirectory;
- public static readonly string Data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Nicho");
+ public static readonly string Data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Gavvy");
  public static readonly string Root=Path.Combine(Data,"Atualizacoes");
- public static readonly string Tool=Path.Combine(Home,"Nicho.Updater.exe");
- public const string Gate=@"Local\NichoMaintenance", Stop=@"Local\NichoUpdateStop", Desktop=@"Local\NichoDesktop";
+ public static readonly string Tool=Path.Combine(Home,"Gavvy.Updater.exe");
+ public const string Gate=@"Local\GavvyMaintenance", Stop=@"Local\GavvyUpdateStop", Desktop=@"Local\GavvyDesktop";
  public static string Slot(string name){return Path.Combine(Root,name);}
  public static string Read(string name){
   try{return File.ReadAllText(Slot(name)).Trim();}catch(IOException){return "";}
@@ -50,7 +52,7 @@ partial class Program {
  static bool installed,marked;
  static void RunTool(string mode){
   try{Process.Start(new ProcessStartInfo(UpdatePaths.Tool,mode){UseShellExecute=false,WorkingDirectory=UpdatePaths.Home});}
-  catch(Exception e){MessageBox.Show(e.Message,"Nicho · Atualizações");}
+  catch(Exception e){MessageBox.Show(e.Message,"Gavvy · Atualizações");}
  }
  static bool BeginUpdates(string[] args){
   installed=File.Exists(UpdatePaths.Tool);
@@ -70,12 +72,12 @@ partial class Program {
    else failures=0;
    if(failures>=2&&trial==null){
     failures=0;
-    if(MessageBox.Show("O Nicho fechou de forma inesperada várias vezes. Abrir a recuperação local?","Nicho",MessageBoxButton.YesNo)==MessageBoxResult.Yes){
+    if(MessageBox.Show("O Gavvy fechou de forma inesperada várias vezes. Abrir a recuperação local?","Gavvy",MessageBoxButton.YesNo)==MessageBoxResult.Yes){
      UpdatePaths.Write("session","");RunTool("--history");return false;
     }
    }
    UpdatePaths.Write("session",version+"|"+DateTime.UtcNow.Ticks+"|"+failures);marked=true;
-  }catch(Exception e){if(trial!=null)return false;MessageBox.Show(e.Message,"Nicho · Manutenção indisponível");}
+  }catch(Exception e){if(trial!=null)return false;MessageBox.Show(e.Message,"Gavvy · Manutenção indisponível");}
   return true;
  }
  static void FinishUpdates(){
@@ -91,7 +93,7 @@ partial class Program {
     if(auto.Checked)UpdatePaths.Write("off","1");
     else{UpdatePaths.Later(30);File.Delete(UpdatePaths.Slot("off"));}
     auto.Checked=!auto.Checked;
-   }catch(Exception e){MessageBox.Show(e.Message,"Nicho");}
+   }catch(Exception e){MessageBox.Show(e.Message,"Gavvy");}
   };
   menu.Opening+=delegate{auto.Checked=!File.Exists(UpdatePaths.Slot("off"));};
   group.DropDownItems.Add(auto);
@@ -102,7 +104,7 @@ partial class Program {
    try{
     if(trial!=null){
      if(warned){app.Shutdown();return;}
-     using(var ready=EventWaitHandle.OpenExisting(@"Local\NichoReady"+trial))ready.Set();
+     using(var ready=EventWaitHandle.OpenExisting(@"Local\GavvyReady"+trial))ready.Set();
      trial=null;
     }
     clock.Interval=TimeSpan.FromHours(1);
@@ -114,7 +116,7 @@ partial class Program {
  }
  static void HandleUpdateExit(){
   if(exitRequest==null||!exitRequest.WaitOne(0))return;
-  if(windows.Any(w=>w.BusyForUpdate)){MessageBox.Show("Concluir a edição das gavetas e tentar novamente.","Nicho");return;}
+  if(windows.Any(w=>w.BusyForUpdate)){MessageBox.Show("Concluir a edição das gavetas e tentar novamente.","Gavvy");return;}
   Save();if(!warned)app.Shutdown();
  }
 }

@@ -217,7 +217,7 @@ partial class PanelWindow {
   }
   foreach(var button in header.Children.Cast<UIElement>().Where(el=>el!=caption))
    if(button.Visibility!=Visibility.Visible||button.Opacity!=1)throw new Exception("controls");
-  if(Width!=b.W||Height!=b.H||Left!=b.X)throw new Exception("animation");
+  if(Width!=b.W||Height!=b.H||Left!=b.X)throw new Exception("animation "+Width+"x"+Height+" @"+Left+" expected "+b.W+"x"+b.H+" @"+b.X);
   var overflow=new Border{Height=800,Width=80};
   tiles.Children.Add(overflow);UpdateLayout();scroll.LineDown();UpdateLayout();
   if(scroll.VerticalOffset<=0||scroll.ComputedVerticalScrollBarVisibility==Visibility.Visible)throw new Exception("overflow");

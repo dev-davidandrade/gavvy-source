@@ -79,7 +79,7 @@ partial class Program {
   center.Close();if(center!=null)throw new Exception("center lifetime");
  }
  static void PreviewCenter(){
-  folder=Path.Combine(Path.GetTempPath(),"NichoPreview-"+Guid.NewGuid().ToString("N"));
+  folder=Path.Combine(Path.GetTempPath(),"GavvyPreview-"+Guid.NewGuid().ToString("N"));
   Directory.CreateDirectory(folder);
   try{
    int n=0;
@@ -88,7 +88,9 @@ partial class Program {
     b.Files.AddRange(Enumerable.Repeat("Exemplo",n++<2?4:11));
     boxes.Add(b);
    }
+#if !STORE
    installed=true;
+#endif
    var c=new Center();
    c.Show();c.UpdateLayout();
    for(int i=0;i<Center.PageCount+2;i++){
@@ -129,7 +131,7 @@ partial class Program {
    using(var logo=System.Drawing.Icon.ExtractAssociatedIcon(System.Windows.Forms.Application.ExecutablePath)){
     if(logo!=null)Icon=System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(logo.Handle,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
    }
-   Title="Nicho";FontFamily=new FontFamily("Segoe UI");FontSize=15;
+   Title=Program.Product;FontFamily=new FontFamily("Segoe UI");FontSize=15;
    TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
    UseLayoutRounding=true;SnapsToDevicePixels=true;
    Width=Math.Min(960,SystemParameters.WorkArea.Width);Height=Math.Min(624,SystemParameters.WorkArea.Height);
@@ -185,7 +187,7 @@ partial class Program {
    block.AppendChild(child);b.Template=new ControlTemplate(typeof(Button)){VisualTree=block};
    b.MouseEnter+=delegate{b.Background=bg==accent?Paint("#A8BFFF"):hover;};
    b.MouseLeave+=delegate{b.Background=bg??Brushes.Transparent;};
-   b.Click+=delegate{try{run();}catch(Exception e){MessageBox.Show(this,e.Message,"Nicho");}};
+   b.Click+=delegate{try{run();}catch(Exception e){MessageBox.Show(this,e.Message,Program.Product);}};
    return b;
   }
   Button ActionButton(string label,string icon,Action run,bool primary=false){
@@ -223,7 +225,7 @@ partial class Program {
    controls.Children.Add(IconButton(WindowState==WindowState.Maximized?"\uE923":"\uE922","Maximizar ou restaurar",delegate{WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;}));
    controls.Children.Add(IconButton("\uE8BB","Fechar",Close));Docked(bar,controls,Dock.Right);
    var mark=new Image{Source=Icon,Width=22,Height=22,VerticalAlignment=VerticalAlignment.Center};mark.Margin=new Thickness(16,0,10,0);Docked(bar,mark,Dock.Left);
-   bar.Children.Add(Text(demo?"Nicho   ·   Demonstração":"Nicho",16,ink,true));
+   bar.Children.Add(Text(demo?Program.Product+"   ·   Demonstração":Program.Product,16,ink,true));
    var side=new DockPanel{LastChildFill=false,Margin=new Thickness(10,25,10,20)};
    var sidebar=new Border{Width=204,Child=side,Background=new LinearGradientBrush(
     ((SolidColorBrush)Paint(light?"#E7EBFA":"#191D2E")).Color,((SolidColorBrush)Paint(light?"#F3EAF5":"#2B1F30")).Color,120)};
@@ -399,8 +401,12 @@ partial class Program {
   void DrawSettings(){
    if(page==2){
     Section("Inicializar");
+#if STORE
+    Setting("Inicializar com o Windows","Abrir configurações",Startup.Toggle);
+#else
     if(demo)Description("Inicializar com o Windows somente na versão instalada.");
     else Setting("Inicializar com o Windows",Startup.Enabled?"Desativar":"Ativar",delegate{Startup.Toggle();Draw();});
+#endif
     Section("Ao clicar no item da bandeja");
     Choices(new[]{"Abrir central","Mostrar todas","Criar gaveta"},click,i=>click=i);
     Section("Área de trabalho");
@@ -411,15 +417,19 @@ partial class Program {
     Choices(new[]{"Escuro","Claro","Sistema"},theme,i=>theme=i);
     Section("Estilo das novas gavetas");
     Description("Copiar o visual e o comportamento de uma gaveta sem alterar o nome, os atalhos, o tamanho ou a posição.");
-    var labels=boxes.Select(b=>b.Title).ToList();labels.Insert(0,"Padrão do Nicho");
+    var labels=boxes.Select(b=>b.Title).ToList();labels.Insert(0,"Padrão do "+Program.Product);
     int selected=SelectedStyle();
     if(selected==labels.Count)labels.Add("Estilo salvo");
     Choices(labels.ToArray(),selected,SelectStyle);
     if(defaultStyle!=null)Description("Estilo personalizado salvo para novas gavetas.");
+#if STORE
+    Section("Atualizações");
+    Description("Gerenciar as atualizações do Gavvy pela Microsoft Store.");
+#else
     Section("Atualizações automáticas");
     if(demo)Description("Simular a verificação sem consultar o GitHub durante a demonstração.");
     else if(installed)Description("Receber um aviso sobre novas versões e escolher quando instalar.");
-    else{Description("Disponível na instalação completa do Nicho.");return;}
+    else{Description("Disponível na instalação completa do "+Program.Product+".");return;}
     bool enabled=demo?demoAuto:!File.Exists(UpdatePaths.Slot("off"));
     Setting("Verificar a cada 30 dias",enabled?"Desativar":"Ativar",delegate{
      if(demo)demoAuto=!enabled;
@@ -427,24 +437,34 @@ partial class Program {
      else{UpdatePaths.Later(30);File.Delete(UpdatePaths.Slot("off"));}
      Draw();
     });
+#endif
    }else if(page==3){
-    Section("Nicho "+typeof(Program).Assembly.GetName().Version.ToString(3));
-    if(!installed){Description("O atualizador está disponível na instalação completa do Nicho.");return;}
+    Section(Program.Product+" "+typeof(Program).Assembly.GetName().Version.ToString(3));
+#if STORE
+    Setting("Microsoft Store","Abrir na loja",OpenStore);
+   }else if(page==4){
+#else
+    if(!installed){Description("O atualizador está disponível na instalação completa do "+Program.Product+".");return;}
     Description("Procurar uma nova versão no GitHub ou ajustar a verificação automática em Início.");
     body.Children.Add(ActionButton("Verificar agora","\uE895",delegate{RunTool("--check");},true));
    }else if(page==4){
     Section("Versões anteriores");
     Description("Restaurar uma cópia local do aplicativo, das gavetas e dos atalhos internos ou manter o layout atual ao voltar.");
     if(installed)body.Children.Add(ActionButton("Ver histórico e restaurar","\uE777",delegate{RunTool("--history");},true));
+#endif
     Section("Configurações locais");
-    Description("Para fazer uma cópia manual, fechar o Nicho e copiar a pasta inteira. Os arquivos de destino dos atalhos não estão incluídos.");
+    Description("Para fazer uma cópia manual, fechar o "+Program.Product+" e copiar a pasta inteira. Os arquivos de destino dos atalhos não estão incluídos.");
     body.Children.Add(ActionButton("Abrir pasta de dados","\uE8B7",delegate{System.Diagnostics.Process.Start(folder);}));
    }else{
-    Section("Nicho "+typeof(Program).Assembly.GetName().Version.ToString(3));
+    Section(Program.Product+" "+typeof(Program).Assembly.GetName().Version.ToString(3));
     Description("Organizar os atalhos da área de trabalho do Windows em gavetas.");
-    Setting("Ajuda","Abrir manual",delegate{System.Diagnostics.Process.Start("https://github.com/dev-davidandrade/nicho/blob/main/MANUAL.md");});
-    Setting("Versões e suporte","Abrir GitHub",delegate{System.Diagnostics.Process.Start("https://github.com/dev-davidandrade/nicho");});
-    Setting("Licença","Ler termos de uso",delegate{System.Diagnostics.Process.Start("https://github.com/dev-davidandrade/nicho/blob/main/LICENSE.txt");});
+    Setting("Ajuda","Abrir manual",delegate{System.Diagnostics.Process.Start("https://github.com/dev-davidandrade/gavvy/blob/main/MANUAL.md");});
+    Setting("Versões e suporte","Abrir GitHub",delegate{System.Diagnostics.Process.Start("https://github.com/dev-davidandrade/gavvy");});
+#if STORE
+    Setting("Licença","Ler termos de uso",delegate{System.Diagnostics.Process.Start(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Termos.txt"));});
+#else
+    Setting("Licença","Ler termos de uso",delegate{System.Diagnostics.Process.Start("https://github.com/dev-davidandrade/gavvy/blob/main/LICENSE.txt");});
+#endif
    }
   }
  }

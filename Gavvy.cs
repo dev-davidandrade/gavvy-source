@@ -47,7 +47,7 @@ public class Box {
    try{
     string path=Store.Import(src);
     if(!Files.Contains(path,StringComparer.OrdinalIgnoreCase)){Files.Add(path);count++;}
-   }catch(Exception e){MessageBox.Show("Não foi possível guardar o atalho. Manter o original.\n"+e.Message,"Nicho");}
+   }catch(Exception e){MessageBox.Show("Não foi possível guardar o atalho. Manter o original.\n"+e.Message,Program.Product);}
   }
   return count;
  }
@@ -55,7 +55,13 @@ public class Box {
 partial class Program {
  public static List<Box> boxes=new List<Box>();
  static List<PanelWindow> windows=new List<PanelWindow>();
- static string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Nicho");
+#if STORE
+ public const string Product="Gavvy", kernelPrefix=@"Local\Gavvy";
+ static string folder;
+#else
+ public const string Product="Gavvy", kernelPrefix=@"Local\Gavvy";
+ static string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Gavvy");
+#endif
  public static string DataFolder {get{return folder;}}
  static string config {get{return Path.Combine(folder,"caixas.xml");}}
  static XmlSerializer xml=new XmlSerializer(typeof(List<Box>));
@@ -75,12 +81,12 @@ partial class Program {
    if(File.Exists(config)) File.Replace(config+".tmp",config,config+".bak");
    else File.Move(config+".tmp",config);
    warned=false;RefreshCenter();
-  }catch(Exception e){if(!warned){warned=true;MessageBox.Show("Não foi possível salvar as caixas.\n"+e.Message,"Nicho");}}
+  }catch(Exception e){if(!warned){warned=true;MessageBox.Show("Não foi possível salvar as caixas.\n"+e.Message,Program.Product);}}
  }
  public static void Remove(PanelWindow w,Box b){
-  if(MessageBox.Show("Excluir a caixa “"+b.Title+"”? Os arquivos originais serão mantidos.","Nicho",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+  if(MessageBox.Show("Excluir a caixa “"+b.Title+"”? Os arquivos originais serão mantidos.",Program.Product,MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
   windows.Remove(w);boxes.Remove(b);w.Close();Save();
-  if(windows.Count==0&&tray!=null) tray.ShowBalloonTip(3500,"Nicho","Abrir a central para criar uma gaveta.",F.ToolTipIcon.Info);
+  if(windows.Count==0&&tray!=null) tray.ShowBalloonTip(3500,Program.Product,"Abrir a central para criar uma gaveta.",F.ToolTipIcon.Info);
  }
  static PanelWindow Open(Box b){
   if(b.Badge<0)b.Badge=windows.Count%6;
@@ -120,35 +126,62 @@ partial class Program {
    }
    return;
   }
+#if STORE
+  if(!CheckPackage())return;
+#endif
   bool createRequested=args.Contains("--new-box");
   AppDomain.CurrentDomain.UnhandledException+=(s,e)=>{try{File.AppendAllText(Path.Combine(folder,"erro.log"),DateTime.Now+" "+e.ExceptionObject+Environment.NewLine);}catch{}};
 
   bool first;
   try{
-  mutex=new System.Threading.Mutex(true,@"Local\NichoDesktop",out first);
-  wake=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\NichoReveal");
-  newBox=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,@"Local\NichoNewBox");
+  mutex=new System.Threading.Mutex(true,kernelPrefix+"Desktop",out first);
+  wake=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,kernelPrefix+"Reveal");
+  newBox=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,kernelPrefix+"NewBox");
   if(!first){(createRequested?newBox:wake).Set();return;}
-  }catch(UnauthorizedAccessException){MessageBox.Show("O Nicho já está aberto em outro nível de permissão. Usar o ícone perto do relógio.","Nicho");return;}
-  LoadCenterPreferences();
+  }catch(UnauthorizedAccessException){MessageBox.Show("O "+Program.Product+" já está aberto em outro nível de permissão. Usar o ícone perto do relógio.",Program.Product);return;}
+#if STORE
+  try{PrepareProfile(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));}
+  catch(Exception e){MessageBox.Show("Falha ao preparar as gavetas.\n"+e.Message,Product);return;}
+#else
+  try{ImportPrevious();}
+  catch(Exception e){MessageBox.Show("Falha ao importar o perfil anterior.\n"+e.Message,Product);return;}
   if(!BeginUpdates(args))return;
+#endif
+  LoadCenterPreferences();
   bool existing=File.Exists(config);
-  if(existing)try{Load();}catch(Exception e){MessageBox.Show("Não foi possível abrir "+config+"\n"+e.Message,"Nicho");return;}
+  if(existing)try{Load();}catch(Exception e){MessageBox.Show("Não foi possível abrir "+config+"\n"+e.Message,Program.Product);return;}
   if(!MigrateShortcuts())return;
   RunDesktop(existing,createRequested);
  }
+#if !STORE
+ static void ImportPrevious(){
+  string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+  if(folder!=Path.Combine(local,Product)||File.Exists(config))return;
+  string old=Path.Combine(local,"Nicho");
+  if(!File.Exists(Path.Combine(old,"caixas.xml")))return;
+  Directory.CreateDirectory(folder);
+  // Commit the layout last. MigrateShortcuts copies each referenced .lnk and .url.
+  foreach(string file in new[]{"central.xml",@"Atualizacoes\off",@"Atualizacoes\next","caixas.xml"}){
+   string source=Path.Combine(old,file),dest=Path.Combine(folder,file);
+   if(!File.Exists(source)||File.Exists(dest))continue;
+   Directory.CreateDirectory(Path.GetDirectoryName(dest));
+   string temp=dest+"."+Guid.NewGuid().ToString("N");
+   File.Copy(source,temp);File.Move(temp,dest);
+  }
+ }
+#endif
  static bool MigrateShortcuts(){
   bool migrated=false;
   foreach(var box in boxes)for(int i=0;i<box.Files.Count;i++){
    string src=box.Files[i];
    try{string copy=Store.Import(src);if(copy!=src){box.Files[i]=copy;migrated=true;}}
-   catch(Exception e){MessageBox.Show("Manter o original de "+src+"\n"+e.Message,"Nicho");}
+   catch(Exception e){MessageBox.Show("Manter o original de "+src+"\n"+e.Message,Program.Product);}
   }
   if(migrated){
    try{
     string backups=Directory.CreateDirectory(Path.Combine(folder,"Backups")).FullName;
     File.Copy(config,Path.Combine(backups,"antes-migracao-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".xml"));
-   }catch(Exception e){MessageBox.Show("Não foi possível criar o backup. Os dados originais foram mantidos.\n"+e.Message,"Nicho");return false;}
+   }catch(Exception e){MessageBox.Show("Não foi possível criar o backup. Os dados originais foram mantidos.\n"+e.Message,Program.Product);return false;}
    Save();
    if(warned)return false;
   }
@@ -156,7 +189,7 @@ partial class Program {
  }
  static void RunDesktop(bool existing,bool createRequested){
   var menu=new F.ContextMenuStrip();
-  menu.Items.Add("Abrir Nicho",null,delegate{OnUI(delegate{ShowCenter();});});
+  menu.Items.Add("Abrir "+Program.Product,null,delegate{OnUI(delegate{ShowCenter();});});
   menu.Items.Add("Criar gaveta",null,delegate{OnUI(Create);});
   menu.Items.Add("Mostrar todas as gavetas",null,delegate{OnUI(ShowAll);});
   menu.Items.Add("Travar todas as gavetas",null,delegate{OnUI(delegate{LockAll(true);});});
@@ -166,26 +199,41 @@ partial class Program {
    Save();
   });});
   Startup.Add(menu);
+#if !STORE
   MaintenanceMenu(menu);
+#endif
   menu.Items.Add("Sair",null,delegate{OnUI(delegate{Save();app.Shutdown();});});
-  tray=new F.NotifyIcon{Icon=D.Icon.ExtractAssociatedIcon(F.Application.ExecutablePath),Text="Nicho • Abrir central",ContextMenuStrip=menu,Visible=true};
+  tray=new F.NotifyIcon{Icon=D.Icon.ExtractAssociatedIcon(F.Application.ExecutablePath),Text=Program.Product+" • Abrir central",ContextMenuStrip=menu,Visible=true};
   tray.MouseClick+=delegate(object sender,F.MouseEventArgs e){if(e.Button==F.MouseButtons.Left)OnUI(TrayAction);};
   foreach(var b in boxes)Open(b);
   if(!existing||createRequested)Create();
-  if(!createRequested&&trial==null&&!Environment.GetCommandLineArgs().Contains("--startup"))ShowCenter();
+  if(!createRequested
+#if !STORE
+     &&trial==null
+#endif
+     &&!Environment.GetCommandLineArgs().Contains("--startup"))ShowCenter();
   var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
   timer.Tick+=delegate{
+#if !STORE
    HandleUpdateExit();
+#endif
    if(wake.WaitOne(0)) ShowCenter();
    if(newBox.WaitOne(0)) Create();
    foreach(var w in windows.ToArray())w.Tick();
   };timer.Start();
   app.SessionEnding+=delegate{Save();};
   var hook=SetWinEventHook(3,3,IntPtr.Zero,OnForeground,0,0,2);
-  try{app.Run();FinishUpdates();}finally{if(hook!=IntPtr.Zero)UnhookWinEvent(hook);tray.Dispose();mutex.ReleaseMutex();}
+  try{app.Run();
+#if !STORE
+   FinishUpdates();
+#endif
+  }finally{if(hook!=IntPtr.Zero)UnhookWinEvent(hook);tray.Dispose();mutex.ReleaseMutex();}
  }
  static void Test(){
-  folder=Path.Combine(Path.GetTempPath(),"Nicho-"+Guid.NewGuid());
+  folder=Path.Combine(Path.GetTempPath(),"Gavvy-"+Guid.NewGuid());
+#if STORE
+  CheckImport();
+#endif
   PanelWindow.CheckScreens();
   var b=new Box{Title="Música & ação",X=60,Y=60};
   Store.Check(folder);
@@ -610,7 +658,7 @@ partial class PanelWindow:Window {
  void Add(string[] paths){if(b.Add(paths)>0){RefreshTiles();Program.Save();}Peek();}
  void Pick(){
   editing=true;
-  var d=new Microsoft.Win32.OpenFileDialog{Multiselect=true,DereferenceLinks=false,Title="Adicionar atalhos ao Nicho"};
+  var d=new Microsoft.Win32.OpenFileDialog{Multiselect=true,DereferenceLinks=false,Title="Adicionar atalhos ao "+Program.Product};
   if(d.ShowDialog(this)==true)Add(d.FileNames);
   editing=false;Bottom();
  }
@@ -742,7 +790,7 @@ partial class PanelWindow:Window {
   editing=true;Display(true,true);
   var saved=b;b=b.Clone();
   var panel=new StackPanel{Margin=new Thickness(24,18,24,20)};
-  var dialog=new Window{Title="Nicho   /   Personalização",Width=470,SizeToContent=SizeToContent.Height,MaxHeight=SystemParameters.WorkArea.Height-24,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterScreen,Content=new ScrollViewer{Background=Paint("#171D29"),Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Background=Paint("#171D29"),Foreground=Paint("#F3F6FD"),FontFamily=FontFamily,FontSize=14};
+  var dialog=new Window{Title=Program.Product+"   /   Personalização",Width=470,SizeToContent=SizeToContent.Height,MaxHeight=SystemParameters.WorkArea.Height-24,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterScreen,Content=new ScrollViewer{Background=Paint("#171D29"),Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Background=Paint("#171D29"),Foreground=Paint("#F3F6FD"),FontFamily=FontFamily,FontSize=14};
   var heading=new DockPanel();
   var preview=Btn("Recolher","#303D55");DockPanel.SetDock(preview,Dock.Right);heading.Children.Add(preview);
   preview.Click+=delegate{Display(!shown);preview.Content=shown?"Recolher":"Expandir";};
@@ -810,7 +858,7 @@ partial class PanelWindow:Window {
    string question="Salvar “"+name+"” e copiar sua personalização para "+targets+"?\n\n"+
     "Isso inclui aparência, abertura, animação e trava de posição e tamanho.\n\n"+
     "Cada caixa mantém seu nome, atalhos e ordem. A posição e o tamanho só mudam se for preciso alargar a caixa para caber um ícone.";
-   if(MessageBox.Show(dialog,question,"Nicho · Aplicar a todas",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+   if(MessageBox.Show(dialog,question,Program.Product+" · Aplicar a todas",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
    applyAll=true;dialog.DialogResult=true;
   };
   panel.Children.Add(all);

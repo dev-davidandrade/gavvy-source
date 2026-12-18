@@ -1,12 +1,12 @@
 param([switch]$Local,[string]$Root=(Split-Path $PSScriptRoot),[string]$Certificate,[string]$Notes='Ensaio local',[System.Security.Cryptography.RSA]$TestKey)
 $ErrorActionPreference='Stop'
 $bin=Join-Path $Root 'instalador\bin'
-$app=Join-Path $bin 'Nicho.exe'
+$app=Join-Path $bin 'Gavvy.exe'
 $net="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 if($Local){
  if($TestKey -or $Certificate){throw 'Não misturar chaves locais, de teste e de produção.'}
  # User-scoped CNG key, private material stays in Windows.
- $name='Nicho.Local.Updates.v1'
+ $name='Gavvy.Local.Updates.v1'
  if([Security.Cryptography.CngKey]::Exists($name)){
   $key=[Security.Cryptography.CngKey]::Open($name)
  }else{
@@ -34,7 +34,7 @@ try{
  $data=[Text.Encoding]::UTF8.GetBytes($body)
  if($data.Length -gt 12000){throw 'Notas longas demais.'}
  $sig=$rsa.SignData($data,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
- [IO.File]::WriteAllText("$bin\Nicho.update",[Convert]::ToBase64String($sig)+"`n"+$body)
- & "$net\csc.exe" /nologo /target:winexe /define:HELPER /optimize+ /codepage:65001 /out:"$bin\Nicho.Updater.exe" /win32icon:"$Root\Nicho.ico" /r:System.Windows.Forms.dll,System.Drawing.dll "$Root\Atualizacoes.cs" "$Root\Updater.cs" $keyFile
+ [IO.File]::WriteAllText("$bin\Gavvy.update",[Convert]::ToBase64String($sig)+"`n"+$body)
+ & "$net\csc.exe" /nologo /target:winexe /define:HELPER /optimize+ /codepage:65001 /out:"$bin\Gavvy.Updater.exe" /win32icon:"$Root\Gavvy.ico" /r:System.Windows.Forms.dll,System.Drawing.dll "$Root\Atualizacoes.cs" "$Root\Updater.cs" $keyFile
  if($LASTEXITCODE){throw 'Falha ao compilar recuperador.'}
 }finally{if(!$TestKey){$rsa.Dispose()}}

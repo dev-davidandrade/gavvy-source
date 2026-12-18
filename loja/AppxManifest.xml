@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+ xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+ xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+ xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+ xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+ IgnorableNamespaces="uap uap10 desktop rescap">
+ <Identity Name="DavidDaniel.Gavvy" Publisher="CN=47487B7F-0ED6-47CC-8B7F-CF0E0EA5AC29" Version="1.2.0.0" ProcessorArchitecture="x64"/>
+ <Properties>
+  <DisplayName>Gavvy</DisplayName>
+  <PublisherDisplayName>David Daniel</PublisherDisplayName>
+  <Logo>Assets\StoreLogo.png</Logo>
+ </Properties>
+ <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
+ <Resources><Resource Language="pt-BR"/></Resources>
+ <Applications>
+  <Application Id="Gavvy" Executable="Gavvy.exe" EntryPoint="Windows.FullTrustApplication">
+   <uap:VisualElements DisplayName="Gavvy" Description="Organizar atalhos da área de trabalho em gavetas personalizáveis." BackgroundColor="transparent" Square150x150Logo="Assets\Medium.png" Square44x44Logo="Assets\Small.png"/>
+   <Extensions>
+    <desktop:Extension Category="windows.startupTask" Executable="Gavvy.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="--startup">
+     <desktop:StartupTask TaskId="GavvyStartup" Enabled="false" DisplayName="Gavvy"/>
+    </desktop:Extension>
+   </Extensions>
+  </Application>
+ </Applications>
+ <Capabilities><rescap:Capability Name="runFullTrust"/></Capabilities>
+</Package>

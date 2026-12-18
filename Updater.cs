@@ -16,7 +16,7 @@ sealed class Release {
  public Version Version;
  public string Notes,Hash;
  public byte[] Manifest;
- public const string App="Nicho.exe", Meta="Nicho.update";
+ public const string App="Gavvy.exe", Meta="Gavvy.update";
  public static string Digest(byte[] b){
   using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(b)).Replace("-","");
  }
@@ -48,7 +48,7 @@ sealed class Release {
 
 static partial class Updater {
  static bool accepted;
- const string Origin="https://github.com/dev-davidandrade/nicho/releases/";
+ const string Origin="https://github.com/dev-davidandrade/gavvy/releases/";
  static string History {get{return U.Slot("Versoes");}}
  static string Profile {get{return Path.Combine(U.Data,"caixas.xml");}}
  static string Snapshot(string id){
@@ -93,7 +93,7 @@ static partial class Updater {
  }
  static byte[] ReadOnce(string suffix,int max){
   var req=(HttpWebRequest)WebRequest.Create(Origin+suffix);
-  req.UserAgent="Nicho/1.1";req.Timeout=15000;req.ReadWriteTimeout=15000;
+  req.UserAgent="Gavvy/1.2";req.Timeout=15000;req.ReadWriteTimeout=15000;
   req.MaximumAutomaticRedirections=5;
   req.KeepAlive=false;
   req.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
@@ -185,7 +185,7 @@ static partial class Updater {
   EventWaitHandle stop;
   if(EventWaitHandle.TryOpenExisting(U.Stop,out stop)){using(stop)stop.Set();}
   using(var m=new Mutex(false,U.Desktop)){
-   try{if(!m.WaitOne(12000))throw new IOException("Fechar o Nicho pelo ícone perto do relógio e tentar de novo.");}
+   try{if(!m.WaitOne(12000))throw new IOException("Fechar o Gavvy pelo ícone perto do relógio e tentar de novo.");}
    catch(AbandonedMutexException){}
    m.ReleaseMutex();
   }
@@ -193,7 +193,7 @@ static partial class Updater {
   Thread.Sleep(450);
  }
  static bool Boot(string id){
-  using(var ready=new EventWaitHandle(false,EventResetMode.ManualReset,@"Local\NichoReady"+id))
+  using(var ready=new EventWaitHandle(false,EventResetMode.ManualReset,@"Local\GavvyReady"+id))
   using(var app=Launch("--trial "+id)){
    for(int i=0;i<360;i++){
     if(app.HasExited)return false;
@@ -236,14 +236,14 @@ static partial class Updater {
   }catch(Exception e){
    if(File.Exists(U.Slot("pending"))){StopApp();Revert();}
    Launch("--startup");
-   throw new IOException(e.Message+"\nO Nicho voltou à versão anterior.");
+   throw new IOException(e.Message+"\nO Gavvy voltou à versão anterior.");
   }
   Prune();
  }
- static void Info(string s){MessageBox.Show(s,"Nicho · Atualizações",MessageBoxButtons.OK,MessageBoxIcon.Information);}
+ static void Info(string s){MessageBox.Show(s,"Gavvy · Atualizações",MessageBoxButtons.OK,MessageBoxIcon.Information);}
  static int Choose(string heading,string text,params string[] labels){
   int result=-1;
-  using(var form=new Form{Text="Nicho · "+heading,StartPosition=FormStartPosition.CenterScreen,ClientSize=new Size(520,268),
+  using(var form=new Form{Text="Gavvy · "+heading,StartPosition=FormStartPosition.CenterScreen,ClientSize=new Size(520,268),
     FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,TopMost=true,
     BackColor=Color.FromArgb(24,31,46),ForeColor=Color.White,Font=new Font("Segoe UI",10)}){
    form.Controls.Add(new TextBox{Multiline=true,ReadOnly=true,Text=text.Replace("\r","").Replace("\n","\r\n"),
@@ -271,7 +271,7 @@ static partial class Updater {
    }catch(Exception){continue;}
    if(options.Count==3)break;
   }
-  if(options.Count==0){Info("Ainda não há backups válidos. A primeira atualização pelo Nicho criará um.");return;}
+  if(options.Count==0){Info("Ainda não há backups válidos. A primeira atualização pelo Gavvy criará um.");return;}
   string current;
   bool damaged=false;
   try{current=Release.Load(U.Home).Version.ToString();}
@@ -280,7 +280,7 @@ static partial class Updater {
     "\n\nEscolher uma cópia local para restaurar.\nA próxima tela permite escolher quais configurações manter.\n\nFechar esta janela para cancelar.",options.ToArray());
   if(choice<0)return;
   var folder=folders[choice];var next=Release.Load(folder);
-  int action=Choose("Restaurar "+next.Version,"O Nicho vai fechar e reiniciar. Uma cópia do estado atual será guardada.\n\nManter gavetas conserva o layout atual. Usar backup recupera o layout e os atalhos guardados na data escolhida.",
+  int action=Choose("Restaurar "+next.Version,"O Gavvy vai fechar e reiniciar. Uma cópia do estado atual será guardada.\n\nManter gavetas conserva o layout atual. Usar backup recupera o layout e os atalhos guardados na data escolhida.",
    "Manter gavetas","Usar backup","Cancelar");
   if(action!=0&&action!=1)return;
   var bytes=File.ReadAllBytes(Path.Combine(folder,Release.App));
@@ -298,16 +298,16 @@ static partial class Updater {
   var current=Release.Load(U.Home);
   if(silent)U.Later(1);
   Release next;
-  try{next=Release.Parse(Download("latest/download/Nicho.update",16384));}
+  try{next=Release.Parse(Download("latest/download/Gavvy.update",16384));}
   catch(WebException e){
    var response=e.Response as HttpWebResponse;
    if(response==null||response.StatusCode!=HttpStatusCode.NotFound)throw;
-   var tag=Regex.Match(response.ResponseUri.AbsolutePath,@"/download/v(\d+\.\d+\.\d+)/Nicho\.update$");
+   var tag=Regex.Match(response.ResponseUri.AbsolutePath,@"/download/v(\d+\.\d+\.\d+)/Gavvy\.update$");
    response.Close();
    Version published;
    if(!silent){
     if(tag.Success&&Version.TryParse(tag.Groups[1].Value,out published)&&published<current.Version)
-     Info("Você já usa o Nicho "+current.Version+". A versão pública mais recente no GitHub é a "+published+".");
+     Info("Você já usa o Gavvy "+current.Version+". A versão pública mais recente no GitHub é a "+published+".");
     else Info("O GitHub ainda não oferece o pacote de atualização. Versão instalada · "+current.Version+".\n\nTentar novamente mais tarde.");
    }
    return;
@@ -316,12 +316,12 @@ static partial class Updater {
   if(next.Version<=current.Version||(silent&&Ignored(next.Version))){
    if(!silent)Info("Você já está com a versão mais recente disponível. Versão instalada · "+current.Version);return;
   }
-  int choice=Choose("Nova versão disponível","Nicho "+current.Version+" → "+next.Version+"\n\n"+next.Notes+
-    "\n\nO Nicho fará um backup e reiniciará após a atualização.","Atualizar agora","Lembrar depois","Ignorar versão");
+  int choice=Choose("Nova versão disponível","Gavvy "+current.Version+" → "+next.Version+"\n\n"+next.Notes+
+    "\n\nO Gavvy fará um backup e reiniciará após a atualização.","Atualizar agora","Lembrar depois","Ignorar versão");
   if(choice==2){Skip(next.Version);return;}
   if(choice!=0){U.Later(7);return;}
   accepted=true;
-  byte[] bytes=Download("download/v"+next.Version+"/Nicho.exe",16*1024*1024);
+  byte[] bytes=Download("download/v"+next.Version+"/Gavvy.exe",16*1024*1024);
   Change(next,bytes,null);
  }
  [STAThread] static int Main(string[] args){
@@ -333,7 +333,7 @@ static partial class Updater {
    if(!first)return 1;
    try{
     if(File.Exists(U.Slot("pending"))){
-     StopApp();Revert();Launch("--startup");Info("O Nicho recuperou a versão anterior após uma atualização interrompida.");
+     StopApp();Revert();Launch("--startup");Info("O Gavvy recuperou a versão anterior após uma atualização interrompida.");
     }else if(mode=="--history")HistoryDialog();
     else if(mode=="--check"||mode=="--auto")Check(mode=="--auto");
     else if(mode=="--recover")Launch("--startup");
@@ -346,12 +346,12 @@ static partial class Updater {
      string reason=e.Status==WebExceptionStatus.TrustFailure||e.Status==WebExceptionStatus.SecureChannelFailure
       ?"Não foi possível validar a conexão segura com o GitHub."
       :"Não foi possível concluir a conexão com o GitHub.";
-     Info(reason+"\n\nO Nicho continua instalado. Verificar a conexão e tentar novamente mais tarde.\n\nDetalhe · "+detail);
+     Info(reason+"\n\nO Gavvy continua instalado. Verificar a conexão e tentar novamente mais tarde.\n\nDetalhe · "+detail);
     }
     return 1;
    }catch(Exception e){
     bool pending=File.Exists(U.Slot("pending"));
-    if(mode!="--auto"||accepted||pending)Info(e.Message+(pending?"\nAbrir Recuperar Nicho no menu Iniciar.":""));
+    if(mode!="--auto"||accepted||pending)Info(e.Message+(pending?"\nAbrir Recuperar Gavvy no menu Iniciar.":""));
     return 1;
    }
   }

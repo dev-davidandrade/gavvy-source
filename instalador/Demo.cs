@@ -7,7 +7,7 @@ using System.Linq;
 partial class Program {
  public static void Demo(bool test){
   demo=true;
-  folder=Path.Combine(Path.GetTempPath(),"Nicho-Demo-"+Guid.NewGuid().ToString("N"));
+  folder=Path.Combine(Path.GetTempPath(),"Gavvy-Demo-"+Guid.NewGuid().ToString("N"));
   Directory.CreateDirectory(folder);
   app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
   int index=0;
@@ -16,7 +16,7 @@ partial class Program {
    var b=new Box{Title=title,Concealed=true,Locked=true,X=area.Left+24,Y=area.Top+170+index*70,W=340,H=index==2?316:150};
    for(int i=1;i<=(index==2?11:4);i++){
     string f=Path.Combine(folder,title+" "+i+".txt");
-    File.WriteAllText(f,"Arquivo de exemplo da demonstração do Nicho.");
+    File.WriteAllText(f,"Arquivo de exemplo da demonstração do Gavvy.");
     b.Files.Add(f);
    }
    boxes.Add(b);Open(b);index++;

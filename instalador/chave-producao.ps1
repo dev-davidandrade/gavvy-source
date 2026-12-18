@@ -12,15 +12,15 @@ if($ValidarAmbiente){
  "Chaves existentes: $($certs.Count)"
  return
 }
-$Host.UI.RawUI.WindowTitle='Nicho | Backup da assinatura de atualizações'
-Write-Host 'Nicho | Chave de assinatura das atualizações' -ForegroundColor Cyan
+$Host.UI.RawUI.WindowTitle='Gavvy | Backup da assinatura de atualizações'
+Write-Host 'Gavvy | Chave de assinatura das atualizações' -ForegroundColor Cyan
 Write-Host 'Guardar o backup em local seguro, fora de projetos e repositórios.'
 Write-Host 'Usar uma senha exclusiva e salvá-la em um gerenciador de senhas separado.'
 Write-Host 'Cancelar antes da criação fechando a janela de escolha do arquivo.'
 $dialog=New-Object Windows.Forms.SaveFileDialog
-$dialog.Title='Nicho | Escolher onde guardar o backup da chave privada'
+$dialog.Title='Gavvy | Escolher onde guardar o backup da chave privada'
 $dialog.Filter='Backup protegido (*.pfx)|*.pfx'
-$dialog.FileName='Nicho-assinatura-v1.pfx'
+$dialog.FileName='Gavvy-assinatura-v1.pfx'
 $dialog.InitialDirectory=[Environment]::GetFolderPath('MyDocuments')
 $dialog.RestoreDirectory=$true
 try{
@@ -40,7 +40,7 @@ do{
 }until($null -ne $pw)
 try{
  if($certs.Count -eq 0){
-  $cert=New-SelfSignedCertificate -Subject $subject -Type Custom -FriendlyName 'Nicho | Assinatura de atualizações v1' -CertStoreLocation $store -Provider 'Microsoft Software Key Storage Provider' -KeyAlgorithm RSA -KeyLength 3072 -KeyUsage DigitalSignature -KeyUsageProperty Sign -KeyExportPolicy ExportableEncrypted -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(15) -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3')
+  $cert=New-SelfSignedCertificate -Subject $subject -Type Custom -FriendlyName 'Gavvy | Assinatura de atualizações v1' -CertStoreLocation $store -Provider 'Microsoft Software Key Storage Provider' -KeyAlgorithm RSA -KeyLength 3072 -KeyUsage DigitalSignature -KeyUsageProperty Sign -KeyExportPolicy ExportableEncrypted -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(15) -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3')
  }else{
   $cert=$certs[0]
   Write-Host 'Reutilizar a chave de produção existente.'
