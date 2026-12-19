@@ -14,9 +14,9 @@ foreach($name in 'Gavvy.cs','Atualizacoes.cs','Updater.cs'){
 $key=[Security.Cryptography.RSA]::Create(3072)
 $base=[IO.File]::ReadAllText("$root\Atualizacoes.cs")
 try{
- foreach($v in '1.2.2','1.2.1','1.2.0'){
-  [IO.File]::WriteAllText("$root\Atualizacoes.cs",$base.Replace('1.2.1.0',"$v.0"))
-  if($v -eq '1.2.2'){
+ foreach($v in '1.2.3','1.2.2','1.2.1'){
+  [IO.File]::WriteAllText("$root\Atualizacoes.cs",$base.Replace('1.2.2.0',"$v.0"))
+  if($v -eq '1.2.3'){
    'class Broken { static void Main(){System.Environment.Exit(3);} }' | Set-Content "$root\Broken.cs"
    & "$net\csc.exe" /nologo /target:winexe /define:HELPER /out:"$bin\Gavvy.exe" "$root\Broken.cs" "$root\Atualizacoes.cs"
   }else{

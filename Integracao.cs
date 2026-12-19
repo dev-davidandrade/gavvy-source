@@ -48,10 +48,12 @@ partial class Program {
 }
 partial class PanelWindow {
  public void RestoreDesktop(){
-  if(b.Concealed||editing||dragging||resizing||hwnd==IntPtr.Zero||!IsLoaded)return;
-  if(!IsWindowVisible(hwnd)||IsIconic(hwnd)){ShowWindow(hwnd,4);Bottom();return;}
-  var d=Desktop();if(d==IntPtr.Zero)return;
-  for(var h=GetWindow(d,2);h!=IntPtr.Zero;h=GetWindow(h,2))if(h==hwnd){Bottom();break;}
+  if(b.Concealed||hwnd==IntPtr.Zero||!IsLoaded)return;
+  if(!IsWindowVisible(hwnd)||IsIconic(hwnd)){
+   if(editing||dragging||resizing)return;
+   ShowWindow(hwnd,4);
+  }
+  Bottom();
  }
  Border moving,marker;
  Point press;

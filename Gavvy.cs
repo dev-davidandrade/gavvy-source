@@ -244,6 +244,7 @@ partial class Program {
   var other=new Box{Title="Outra",X=400,Y=70,W=142,H=436,Color="#334455"};
   other.Files.Add(exe);boxes.Add(other);
   var w=Open(boxes[0]);var second=Open(other);
+  w.CheckDesktopOrder(second);
   TestCenter();
   w.Peek();w.UpdateLayout();w.Tick();w.Check();
   if(boxes[1]!=other||other.Color!="#334455")throw new Exception("single save");
@@ -365,6 +366,36 @@ partial class PanelWindow:Window {
   [MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)]public string name;
   [MarshalAs(UnmanagedType.ByValTStr,SizeConst=80)]public string type;
  }
+ public void CheckDesktopOrder(PanelWindow other){
+  var normal=new Window{ShowActivated=false,ShowInTaskbar=false,Width=80,Height=60,WindowStyle=WindowStyle.None};
+  normal.Show();
+  try{
+   var appWindow=new WindowInteropHelper(normal).Handle;
+   var focus=GetForegroundWindow();
+   if(!SetWindowPos(hwnd,IntPtr.Zero,0,0,0,0,0x13)||!Above(hwnd,appWindow))throw new Exception("raise test drawer");
+   RestoreDesktop();other.RestoreDesktop();
+   if(!Above(appWindow,hwnd)||!Above(hwnd,Desktop())||!Above(appWindow,other.hwnd))throw new Exception("desktop order");
+   var last=GetWindow(Desktop(),3);
+   RestoreDesktop();other.RestoreDesktop();
+   if(GetWindow(Desktop(),3)!=last||GetForegroundWindow()!=focus)throw new Exception("unstable desktop order or focus");
+   // Drain earlier callbacks before simulating a raise during resize.
+   Dispatcher.Invoke(DispatcherPriority.Background,new Action(delegate{}));
+   resizing=true;
+   try{
+    if(!SetWindowPos(hwnd,IntPtr.Zero,0,0,0,0,0x13))throw new Exception("raise during resize");
+    Dispatcher.Invoke(DispatcherPriority.Background,new Action(delegate{}));
+    if(!Above(appWindow,hwnd)||!Above(hwnd,Desktop()))throw new Exception("resize order");
+   }finally{resizing=false;}
+  }finally{normal.Close();}
+ }
+ static bool Above(IntPtr first,IntPtr second){
+  var h=first;
+  for(int i=0;i<4096&&h!=IntPtr.Zero;i++){
+   h=GetWindow(h,2);
+   if(h==second)return true;
+  }
+  return false;
+ }
  public void Check(){
   ShowWindow(hwnd,0);RestoreDesktop();if(!IsWindowVisible(hwnd))throw new Exception("restore");if(tiles.Children.Count!=2||caption.Text!=b.Title)throw new Exception("layout");
   Display(false,true);
@@ -440,6 +471,7 @@ partial class PanelWindow:Window {
  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p,IntPtr c,string cls,string title);
  static IntPtr desktop;
+ static readonly HashSet<IntPtr> drawers=new HashSet<IntPtr>();
  int ticks;
  static IntPtr Desktop(){
   if(desktop!=IntPtr.Zero&&IsWindowVisible(desktop)&&FindWindowEx(desktop,IntPtr.Zero,"SHELLDLL_DefView",null)!=IntPtr.Zero)return desktop;
@@ -448,8 +480,17 @@ partial class PanelWindow:Window {
   return desktop=GetShellWindow();
  }
  public void Bottom(){
-  var before=GetWindow(Desktop(),3);
-  if(before!=hwnd&&before!=IntPtr.Zero)SetWindowPos(hwnd,before,0,0,0,0,0x13);
+  var d=Desktop();
+  if(d==IntPtr.Zero||hwnd==IntPtr.Zero)return;
+  // Keep the drawers together immediately above Explorer. Never rotate a
+  // correctly placed group when the periodic check visits each drawer.
+  var before=GetWindow(d,3); // GW_HWNDPREV
+  var cursor=before;
+  for(int i=0;i<drawers.Count&&drawers.Contains(cursor);i++){
+   if(cursor==hwnd)return;
+   cursor=GetWindow(cursor,3);
+  }
+  if(before!=IntPtr.Zero)SetWindowPos(hwnd,before,0,0,0,0,0x13);
  }
  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(D.Point point);
  bool PointerOverDrawer(){return hwnd!=IntPtr.Zero&&WindowFromPoint(F.Cursor.Position)==hwnd;}
@@ -544,6 +585,8 @@ partial class PanelWindow:Window {
   Width=b.W;Height=b.H;Left=b.X;Top=b.Y;MinWidth=46;MinHeight=46;
   SourceInitialized+=delegate{
    hwnd=new WindowInteropHelper(this).Handle;
+   drawers.Add(hwnd);
+   Closed+=delegate{drawers.Remove(hwnd);hwnd=IntPtr.Zero;};
    SetWindowLong(hwnd,-20,GetWindowLong(hwnd,-20)|0x08000080);
    HwndSource.FromHwnd(hwnd).AddHook(Hook);
    Reposition();
@@ -592,7 +635,16 @@ partial class PanelWindow:Window {
   e.Effects=e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Link & e.AllowedEffects:DragDropEffects.None;
    if(e.Effects==DragDropEffects.None&&e.Data.GetDataPresent(DataFormats.FileDrop))e.Effects=e.AllowedEffects&DragDropEffects.Copy;e.Handled=true;
  }
+ bool orderPending;
  IntPtr Hook(IntPtr h,int msg,IntPtr wp,IntPtr lp,ref bool handled){
+  // WM_WINDOWPOSCHANGED: defer until Windows finishes changing the Z order.
+  // WINDOWPOS.flags follows two handles and four 32-bit coordinates.
+  if(msg==0x47&&!orderPending&&lp!=IntPtr.Zero&&(Marshal.ReadInt32(lp,2*IntPtr.Size+16)&4)==0){
+   orderPending=true;
+   Dispatcher.BeginInvoke(DispatcherPriority.Send,new Action(delegate{
+    try{if(hwnd!=IntPtr.Zero&&IsVisible)Bottom();}finally{orderPending=false;}
+   }));
+  }
   // Coalesce WM_DISPLAYCHANGE, WM_DPICHANGED and SPI_SETWORKAREA notifications.
   if(msg==0x7e||msg==0x2e0||(msg==0x1a&&wp.ToInt32()==47))
    checkDisplayAt=DateTime.UtcNow.AddMilliseconds(750);

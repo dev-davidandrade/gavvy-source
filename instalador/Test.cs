@@ -42,24 +42,24 @@ static partial class Updater {
   Launch("--startup");
   for(int i=0;i<120&&!File.Exists(U.Slot("session"));i++)Thread.Sleep(500);
   Thread.Sleep(1200);
-  ApplyTest("1.2.1",null);
-  Expect(Release.Load(U.Home).Version.ToString()=="1.2.1"&&!File.Exists(U.Slot("pending")),"atualização com reinício");
+  ApplyTest("1.2.2",null);
+  Expect(Release.Load(U.Home).Version.ToString()=="1.2.2"&&!File.Exists(U.Slot("pending")),"atualização com reinício");
   var saved=Copies()[0];
   Expect(File.Exists(Path.Combine(saved,"caixas.xml")),"backup do perfil");
   File.Delete(shortcut);
   bool failed=false;
-  try{ApplyTest("1.2.2",null);}catch(IOException){failed=true;}
-  Expect(failed&&Release.Load(U.Home).Version.ToString()=="1.2.1"&&!File.Exists(shortcut)&&Ignored(new Version("1.2.2")),"falha de inicialização, recuperação e bloqueio");
+  try{ApplyTest("1.2.3",null);}catch(IOException){failed=true;}
+  Expect(failed&&Release.Load(U.Home).Version.ToString()=="1.2.2"&&!File.Exists(shortcut)&&Ignored(new Version("1.2.3")),"falha de inicialização, recuperação e bloqueio");
   for(int i=0;i<120&&!File.Exists(U.Slot("session"));i++)Thread.Sleep(500);
   Thread.Sleep(1200);
-  ApplyTest("1.2.0",saved);
-  Expect(Release.Load(U.Home).Version.ToString()=="1.2.0"&&File.Exists(shortcut),"restauração manual com atalho perdido");
+  ApplyTest("1.2.1",saved);
+  Expect(Release.Load(U.Home).Version.ToString()=="1.2.1"&&File.Exists(shortcut),"restauração manual com atalho perdido");
   StopApp();
   string before=Backup();
-  U.Write("pending",Guid.NewGuid().ToString("N")+"|"+before+"|1.2.1");
-  ReplaceFile(Path.Combine(U.Home,Release.App),File.ReadAllBytes(Path.Combine(U.Home,"1.2.1",Release.App)));
+  U.Write("pending",Guid.NewGuid().ToString("N")+"|"+before+"|1.2.2");
+  ReplaceFile(Path.Combine(U.Home,Release.App),File.ReadAllBytes(Path.Combine(U.Home,"1.2.2",Release.App)));
   Revert();
-  Expect(!File.Exists(U.Slot("pending"))&&Release.Load(U.Home).Version.ToString()=="1.2.0","interrupção entre os arquivos");
+  Expect(!File.Exists(U.Slot("pending"))&&Release.Load(U.Home).Version.ToString()=="1.2.1","interrupção entre os arquivos");
   Prune();Expect(Copies().Count==2,"histórico sem duplicatas");
  }
 }

@@ -17,7 +17,7 @@ if(!(Test-Path $profileXml)){$profileXml="$env:LOCALAPPDATA\Nicho\caixas.xml"}
 Copy-Item $profileXml $qa
 $orig=Get-FileHash $profileXml
 [xml]$before=Get-Content "$qa\caixas.xml" -Raw
-$setup="$temp\dist\Gavvy-Setup-1.2.1.exe"
+$setup="$temp\dist\Gavvy-Setup-1.2.2.exe"
 $menu='HKCU:\Software\Classes\DesktopBackground\Shell\GavvyQA721.NewBox\command'
 $login='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $net="$env:windir\Microsoft.NET\Framework64\v4.0.30319"

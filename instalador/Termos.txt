@@ -1,4 +1,4 @@
-﻿Gavvy 1.2.1
+﻿Gavvy 1.2.2
 Termos de uso
 
 O Gavvy é um aplicativo gratuito de código fechado. Você pode instalar e usar o aplicativo para fins pessoais ou profissionais, sem cobrança.

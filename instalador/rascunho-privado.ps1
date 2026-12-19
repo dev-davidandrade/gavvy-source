@@ -12,13 +12,13 @@ if((Invoke-RestMethod -Uri https://api.github.com/user -Headers $headers).login 
 $repo=Invoke-RestMethod $api -Headers $headers
 if(!$repo.private -or !$repo.permissions.push -or $repo.full_name -ne 'dev-davidandrade/gavvy-source'){throw 'O ensaio exige o repositório privado.'}
 $tag='qa-gavvy-'+$Id.Substring(7,10)
-$payload=@{tag_name=$tag;name="Ensaio privado · Gavvy 1.2.0 · $tag";draft=$true;prerelease=$true;body='Somente para validação do atualizador. Binário isolado e assinatura temporária. Não publicar.'} | ConvertTo-Json
+$payload=@{tag_name=$tag;name="Ensaio privado · Gavvy 1.2.1 · $tag";draft=$true;prerelease=$true;body='Somente para validação do atualizador. Binário isolado e assinatura temporária. Não publicar.'} | ConvertTo-Json
 $r=Invoke-RestMethod "$api/releases" -Headers $headers -Method Post -ContentType 'application/json; charset=utf-8' -Body $payload
 if(!$r.draft){throw 'Não é rascunho'}
 "Rascunho privado $($r.id) / $tag"
 $dest=New-Item -ItemType Directory -Path "$Bin\download"
 foreach($name in 'Gavvy.update','Gavvy.exe'){
- $file=Join-Path "$Bin\1.2.1" $name
+ $file=Join-Path "$Bin\1.2.2" $name
  $upload="https://uploads.github.com/repos/dev-davidandrade/gavvy-source/releases/$($r.id)/assets?name=$name"
  $asset=Invoke-RestMethod $upload -Method Post -Headers $headers -InFile $file -ContentType 'application/octet-stream'
  $hash=(Get-FileHash -LiteralPath $file).Hash
@@ -30,5 +30,5 @@ foreach($name in 'Gavvy.update','Gavvy.exe'){
  "GitHub OK $name $hash"
 }
 # Pass only the bytes returned by GitHub to the existing upgrade test.
-Rename-Item -LiteralPath "$Bin\1.2.1" -NewName 'original'
-Rename-Item -LiteralPath $dest.FullName -NewName '1.2.1'
+Rename-Item -LiteralPath "$Bin\1.2.2" -NewName 'original'
+Rename-Item -LiteralPath $dest.FullName -NewName '1.2.2'

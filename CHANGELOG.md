@@ -1,5 +1,9 @@
 # Histórico de alterações do Gavvy
 
+## 1.2.2 — Gavetas atrás das janelas
+
+- Corrigimos um problema que fazia as gavetas aparecerem sobre outros aplicativos ao alternar ou redimensionar janelas. Agora elas voltam para junto da área de trabalho sem tirar o foco da janela em uso.
+
 ## 1.2.1 — Correções nos menus e nas animações
 
 - Remover a faixa branca atrás dos ícones no tema escuro.
