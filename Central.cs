@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -134,12 +134,12 @@ partial class Program {
    using(var logo=System.Drawing.Icon.ExtractAssociatedIcon(System.Windows.Forms.Application.ExecutablePath)){
     if(logo!=null)Icon=System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(logo.Handle,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
    }
-   Title=Program.Product;FontFamily=new FontFamily("Segoe UI");FontSize=15;
+   Title=Program.Product;FontFamily=new FontFamily(new Uri("pack://application:,,,/"),"./fonts/#Poppins, Segoe UI");FontSize=15;
    TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
    UseLayoutRounding=true;SnapsToDevicePixels=true;
-   Width=Math.Min(960,SystemParameters.WorkArea.Width);Height=Math.Min(624,SystemParameters.WorkArea.Height);
+   Width=Math.Min(1030,SystemParameters.WorkArea.Width);Height=Math.Min(725,SystemParameters.WorkArea.Height);
    MinWidth=740;MinHeight=470;WindowStartupLocation=WindowStartupLocation.CenterScreen;
-   WindowChrome.SetWindowChrome(this,new WindowChrome{CaptionHeight=38,ResizeBorderThickness=new Thickness(6),GlassFrameThickness=new Thickness(0),CornerRadius=new CornerRadius(9),UseAeroCaptionButtons=false});
+   WindowChrome.SetWindowChrome(this,new WindowChrome{CaptionHeight=38,ResizeBorderThickness=new Thickness(6),GlassFrameThickness=new Thickness(0),CornerRadius=new CornerRadius(15),UseAeroCaptionButtons=false});
    StateChanged+=delegate{if(WindowState!=WindowState.Minimized)Draw();};
    Activated+=delegate{if(page==2||page==0)Draw();};
    Draw();
@@ -179,7 +179,7 @@ partial class Program {
     Background=bg??Brushes.Transparent,BorderBrush=stroke??Brushes.Transparent,BorderThickness=new Thickness(1)};
    AutomationProperties.SetName(b,hint);
    var block=new FrameworkElementFactory(typeof(Border));
-   block.SetValue(Border.CornerRadiusProperty,new CornerRadius(8));
+   block.SetValue(Border.CornerRadiusProperty,new CornerRadius(11));
    block.SetValue(Border.BackgroundProperty,new TemplateBindingExtension(Button.BackgroundProperty));
    block.SetValue(Border.BorderBrushProperty,new TemplateBindingExtension(Button.BorderBrushProperty));
    block.SetValue(Border.BorderThicknessProperty,new Thickness(1));
@@ -207,10 +207,10 @@ partial class Program {
   }
   void Navigation(DockPanel side,int i){
    var row=Row();
-   row.Children.Add(new Border{Width=3,Height=27,Background=page==i?accent:Brushes.Transparent,CornerRadius=new CornerRadius(2)});
-   var glyph=Glyph(nav[i],19,ink);glyph.Margin=new Thickness(14,0,16,0);row.Children.Add(glyph);
+   row.Children.Add(new Border{Width=3,Height=27,Background=page==i?(Brush)new LinearGradientBrush(Color.FromRgb(122,219,255),Color.FromRgb(149,126,255),90):Brushes.Transparent,CornerRadius=new CornerRadius(2)});
+   var glyph=Glyph(nav[i],19,page==i&&!light?Paint("#ABC8FF"):ink);glyph.Margin=new Thickness(14,0,16,0);row.Children.Add(glyph);
    row.Children.Add(Text(titles[i],16,ink,page==i));
-   var btn=ButtonFor(row,titles[i],delegate{Go(i);},page==i?active:null,null,42);
+   var btn=ButtonFor(row,titles[i],delegate{Go(i);},page==i?active:null,null,46);
    btn.HorizontalContentAlignment=HorizontalAlignment.Left;btn.Padding=new Thickness(0);btn.Margin=new Thickness(0,0,0,3);
    Docked(side,btn,i==PageCount-1?Dock.Bottom:Dock.Top);
   }
@@ -230,17 +230,17 @@ partial class Program {
    var mark=new Image{Source=Icon,Width=22,Height=22,VerticalAlignment=VerticalAlignment.Center};mark.Margin=new Thickness(16,0,10,0);Docked(bar,mark,Dock.Left);
    bar.Children.Add(Text(demo?Program.Product+"   ·   Demonstração":Program.Product,16,ink,true));
    var side=new DockPanel{LastChildFill=false,Margin=new Thickness(10,25,10,20)};
-   var sidebar=new Border{Width=204,Child=side,Background=new LinearGradientBrush(
+   var sidebar=new Border{Width=214,Child=side,Background=new LinearGradientBrush(
     ((SolidColorBrush)Paint(light?"#E7EBFA":"#191D2E")).Color,((SolidColorBrush)Paint(light?"#F3EAF5":"#2B1F30")).Color,120)};
    Docked(root,sidebar,Dock.Left);
    var version=Text("Versão "+typeof(Program).Assembly.GetName().Version.ToString(3),13,muted);
    version.Margin=new Thickness(53,0,0,0);Docked(side,version,Dock.Bottom);
    for(int i=0;i<PageCount;i++){
-    if(i==3)Docked(side,new Border{Background=line,Height=1,Margin=new Thickness(12,11,12,14)},Dock.Top);
+    if(i==3)Docked(side,new Border{Background=line,Height=1,Margin=new Thickness(12,16,12,18)},Dock.Top);
     Navigation(side,i);
    }
    double offset=scroll==null?0:scroll.VerticalOffset;
-   body=new StackPanel{Margin=new Thickness(32,22,32,24)};
+   body=new StackPanel{Margin=new Thickness(32,26,32,28)};
    scroll=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
    scroll.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar),ScrollStyle());
    root.Children.Add(scroll);Content=root;
@@ -267,15 +267,19 @@ partial class Program {
           <Border Background='Transparent'/>
          </ControlTemplate>
         </Grid.Resources>
-        <Border Background='{TemplateBinding Background}' Width='4' CornerRadius='2'/>
+        <Border Background='{TemplateBinding Background}' Width='6' CornerRadius='3'/>
         <Track Name='PART_Track' Orientation='Vertical' IsDirectionReversed='True'>
          <Track.DecreaseRepeatButton><RepeatButton Command='ScrollBar.PageUpCommand' Template='{StaticResource Page}'/></Track.DecreaseRepeatButton>
          <Track.Thumb><Thumb Cursor='Hand' Background='{TemplateBinding Foreground}'>
           <Thumb.Template><ControlTemplate TargetType='Thumb'>
-           <Border Background='Transparent'><Border Name='Grip' Background='{TemplateBinding Background}' Width='6' CornerRadius='4'/></Border>
+           <Border Background='Transparent'><Border Name='Grip' Width='6' CornerRadius='4'>
+            <Border.Background><LinearGradientBrush StartPoint='0,0' EndPoint='0,1'>
+             <GradientStop Color='#79D3F5' Offset='0'/><GradientStop Color='#819FFE' Offset='.48'/><GradientStop Color='#9580F6' Offset='1'/>
+            </LinearGradientBrush></Border.Background>
+           </Border></Border>
            <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'>
             <Setter TargetName='Grip' Property='Width' Value='8'/>
-            <Setter TargetName='Grip' Property='Background' Value='#85A6FF'/>
+            <Setter TargetName='Grip' Property='Background' Value='#819FFF'/>
            </Trigger></ControlTemplate.Triggers>
           </ControlTemplate></Thumb.Template>
          </Thumb></Track.Thumb>
@@ -300,8 +304,8 @@ partial class Program {
    var txt=Text(label,21,ink,true);txt.Margin=new Thickness(0,22,0,14);body.Children.Add(txt);
   }
   Border Card(UIElement inner){
-   return new Border{Background=card,BorderBrush=line,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(12),
-    Margin=new Thickness(0,0,0,12),Padding=new Thickness(15,12,13,12),Child=inner};
+   return new Border{Background=card,BorderBrush=line,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(16),
+    Margin=new Thickness(0,0,0,12),Padding=new Thickness(16,14,14,14),Child=inner};
   }
   Border Badge(int icon){
    var color=(SolidColorBrush)Paint(colors[icon]);
@@ -414,10 +418,24 @@ partial class Program {
    var txt=Text(label,16,ink,true);txt.Margin=new Thickness(0,0,8,0);panel.Children.Add(txt);
    body.Children.Add(Card(panel));
   }
-  void Choices(string[] labels,int selected,Action<int> apply){
+  Border ThemeSample(int mode){
+   var panel=new Grid{ClipToBounds=true};
+   bool dark=mode!=1;
+   panel.Background=Paint(dark?"#111421":"#F2F5FF");
+   if(mode==2)panel.Children.Add(new Border{Background=Paint("#F2F5FF"),Width=29,HorizontalAlignment=HorizontalAlignment.Right});
+   panel.Children.Add(new Border{Background=Paint(dark?"#303854":"#CDD8F6"),Width=16,HorizontalAlignment=HorizontalAlignment.Left});
+   panel.Children.Add(new Border{Background=Paint("#8CA9FF"),Margin=new Thickness(3,6,0,0),Width=10,Height=4,CornerRadius=new CornerRadius(2),VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=HorizontalAlignment.Left});
+   for(int i=0;i<3;i++)panel.Children.Add(new Border{Background=Paint(i==0?"#859FF8":dark?"#525D83":"#BDCBE8"),Margin=new Thickness(21,6+i*8,i==0?16:6,0),Height=4,CornerRadius=new CornerRadius(2),VerticalAlignment=VerticalAlignment.Top});
+   return new Border{Width=62,Height=34,Child=panel,Margin=new Thickness(0,0,12,0),BorderBrush=line,BorderThickness=new Thickness(1)};
+  }
+  void Choices(string[] labels,int selected,Action<int> apply,bool samples=false){
    var row=new WrapPanel();
    for(int i=0;i<labels.Length;i++){
     int k=i;var btn=ActionButton(labels[i],selected==i?"\uE73E":"",delegate{apply(k);SavePreferences();Draw();},selected==i);
+    if(samples){
+     ((StackPanel)btn.Content).Children.Insert(0,ThemeSample(i));
+     btn.Height=62;btn.Padding=new Thickness(14,0,14,0);
+    }
     btn.Margin=new Thickness(0,0,8,8);row.Children.Add(btn);
    }
    body.Children.Add(row);
@@ -451,7 +469,7 @@ partial class Program {
     Setting("Posição e tamanho das gavetas","Destravar todas",delegate{LockAll(false);});
    }else if(page==0){
     Section("Tema da central");
-    Choices(new[]{"Escuro","Claro","Sistema"},theme,i=>theme=i);
+    Choices(new[]{"Escuro","Claro","Sistema"},theme,i=>theme=i,true);
     Section("Estilo das novas gavetas");
     Description("Copiar o visual e o comportamento de uma gaveta sem alterar o nome, os atalhos, o tamanho ou a posição.");
     var labels=boxes.Select(b=>b.Title).ToList();labels.Insert(0,"Padrão do "+Program.Product);

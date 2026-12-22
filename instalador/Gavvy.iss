@@ -1,4 +1,4 @@
-#define Version "1.2.2"
+﻿#define Version "1.2.2"
 [Setup]
 AppId=Gavvy.Desktop.1
 AppName=Gavvy
@@ -43,6 +43,7 @@ Name: "login"; Description: "Inicializar o Gavvy ao entrar no Windows"; GroupDes
 Name: "login"; Description: "Inicializar o Gavvy ao entrar no Windows"; GroupDescription: "Integração com o Windows"; Flags: unchecked; Check: not LoginEnabled
 
 [Files]
+Source: "..\Fonts\OFL.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "bin\Gavvy.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "bin\Gavvy.Updater.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "bin\Gavvy.update"; DestDir: "{app}"; Flags: ignoreversion

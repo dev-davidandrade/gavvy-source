@@ -1,6 +1,10 @@
 # Gavvy · desenvolvimento
 
-Código privado do Gavvy para Windows, de David Daniel. O [repositório de distribuição](https://github.com/dev-davidandrade/gavvy) contém o manual e as versões públicas. Não inclua este código na distribuição.
+Código-fonte do Gavvy, organizador de atalhos para Windows. [Manual e downloads oficiais](https://github.com/dev-davidandrade/gavvy).
+
+## Licença
+
+© 2026 David Daniel. A partir da abertura deste repositório, o código é distribuído sob a [GNU GPL versão 3](LICENSE.txt) (GPL-3.0-only), sem garantia. A família Poppins conserva a [SIL OFL 1.1](Fonts/OFL.txt). Consulte os termos que acompanham cada distribuição anterior. Mantenha chaves de publicação fora do repositório.
 
 ## Compilar
 
@@ -24,7 +28,7 @@ Para produção, use uma chave RSA persistente de pelo menos 3072 bits no reposi
 
 Para criar a chave definitiva em uma sessão interativa do PowerShell 7 no Windows, executar `.\instalador\chave-producao.ps1`. Escolher uma pasta fora de qualquer repositório. A senha do PFX é solicitada localmente. Repetir a senha para validar uma assinatura feita com a chave recuperada em memória. Guardar o backup protegido separado da senha e nunca enviar ao GitHub. A execução seguinte reutiliza o mesmo certificado, se disponível.
 
-Para testar pelo GitHub privado, executar `.\instalador\teste-atualizacoes.ps1 -GitHubPrivado`. Esse comando cria um rascunho no gavvy-source, envia apenas dois artefatos de ensaio, baixa os dois pela API autenticada, compara os hashes e testa a troca e a recuperação em um perfil isolado. Os testes locais sem o parâmetro continuam sem envio. O caminho público de descoberta da versão estável exige uma release publicada.
+O ensaio antigo com a opção -GitHubPrivado exige um repositório privado e não se aplica a este repositório público. Para executar os testes locais, omita essa opção.
 
 1. Sincronize as versões em `Atualizacoes.cs`, Inno Setup, termos, scripts e documentação. Execute os testes antes da distribuição.
 2. Compile com `.\instalador\build.ps1 -Certificate $thumbprint -Notes $novidades`. Confira a versão, a chave pública em `instalador/bin/Trust.cs` e os hashes antes do envio.

@@ -5,7 +5,7 @@ $sig=Get-AuthenticodeSignature $MakeAppx
 if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike 'CN=Microsoft Corporation,*'){throw 'MakeAppx inválido'}
 $stage="$pwd\dist\loja\$([guid]::NewGuid())"
 New-Item -ItemType Directory "$stage\Assets" -Force | Out-Null
-Copy-Item loja/AppxManifest.xml $stage
+Copy-Item loja/AppxManifest.xml,Fonts/OFL.txt $stage
 [xml]$manifest=Get-Content loja/AppxManifest.xml -Raw
 $id=$manifest.Package.Identity
 $hash=[Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::Unicode.GetBytes($id.Publisher))
@@ -27,11 +27,14 @@ foreach($asset in @{Small=44;Medium=150;StoreLogo=50}.GetEnumerator()){
 $src.Dispose();$icon.Dispose()
 $net="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $exe="$stage\Gavvy.exe"
-& "$net\csc.exe" /nologo /target:winexe /platform:x64 /define:STORE /optimize+ /codepage:65001 /out:$exe /win32icon:Gavvy.ico /lib:"$net\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Windows.Forms.dll,System.Drawing.dll Gavvy.cs Gaveta.cs Central.cs Integracao.cs loja\Store.cs
+& ./Fonts/Embed.ps1 "$stage.g.resources"
+& "$net\csc.exe" /nologo /target:winexe "/resource:$stage.g.resources,Gavvy.g.resources" /platform:x64 /define:STORE /optimize+ /codepage:65001 /out:$exe /win32icon:Gavvy.ico /lib:"$net\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Windows.Forms.dll,System.Drawing.dll Gavvy.cs Gaveta.cs Central.cs Integracao.cs loja\Store.cs
 if($LASTEXITCODE -or [Reflection.AssemblyName]::GetAssemblyName($exe).Version.ToString() -ne $id.Version){throw 'Compilação'}
 $test=Start-Process $exe -ArgumentList '--test' -WindowStyle Hidden -PassThru -Wait
 if($test.ExitCode){throw 'Teste do Gavvy'}
-$file="$pwd\dist\Gavvy-$($id.Version)-x64.msix"
+$outputDir="$pwd\dist\01 - Microsoft Store"
+New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
+$file="$outputDir\Gavvy-$($id.Version)-x64.msix"
 & $MakeAppx pack /o /d $stage /p $file
 if($LASTEXITCODE){throw 'MSIX'}
 Get-FileHash $file

@@ -31,3 +31,10 @@
 !/loja/*.cs
 !/loja/*.ps1
 !/loja/AppxManifest.xml
+
+!/Fonts/
+/Fonts/*
+!/Fonts/Poppins-*.ttf
+!/Fonts/OFL.txt
+!/Fonts/Embed.ps1
+!/LICENSE.txt

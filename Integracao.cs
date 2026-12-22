@@ -66,6 +66,13 @@ partial class PanelWindow {
   marker=(Border)tiles.Children[index];
   bool before=index<sourceIndex;
   marker.BorderBrush=Paint("#82CCFF");
+  // Follow the actual wrap layout, independently of title and animation settings.
+  if(tiles.Children.Count>1&&tiles.Children[1].TranslatePoint(new Point(),tiles).Y>
+     tiles.Children[0].TranslatePoint(new Point(),tiles).Y){
+   marker.BorderThickness=new Thickness(0,before?3:0,0,before?0:3);
+   marker.Padding=new Thickness(3,before?3:6,3,0);
+   return;
+  }
   marker.BorderThickness=new Thickness(before?3:0,0,before?0:3,0);
   marker.Padding=new Thickness(before?0:3,6,before?3:0,0);
  }
@@ -113,10 +120,27 @@ partial class PanelWindow {
   var saved=b;b=b.Clone();b.Files=new System.Collections.Generic.List<string>{saved.Files[0],saved.Files[1],saved.Files[0],saved.Files[1]};
   b.Locked=true;RefreshTiles();UpdateLayout();
   var first=(Border)tiles.Children[0];moving=first;sourceIndex=0;sorting=true;
-  Mark(Target(new Point(280,35)));FinishSort(true);
+  Mark(Target(new Point(280,35)));
+  if(marker.BorderThickness!=new Thickness(0,0,3,0))throw new Exception("right marker");
+  FinishSort(true);
   if(tiles.Children[3]!=first||b.Files[3]!=saved.Files[0])throw new Exception("order");
-  moving=first;sorting=true;sourceIndex=3;Mark(0);FinishSort(true);
+  moving=first;sorting=true;sourceIndex=3;Mark(0);
+  if(marker.BorderThickness!=new Thickness(3,0,0,0))throw new Exception("left marker");
+  FinishSort(true);
   if(tiles.Children[0]!=first||b.Files[0]!=saved.Files[0])throw new Exception("reverse");
+  tiles.Width=first.Width;UpdateLayout();
+  var second=(Border)tiles.Children[1];
+  var point=second.TranslatePoint(new Point(10,10),tiles);
+  var icon=second.Child.TranslatePoint(new Point(),tiles);
+  moving=first;sorting=true;sourceIndex=0;Mark(Target(point));UpdateLayout();
+  if(marker!=second||marker.BorderThickness!=new Thickness(0,0,0,3)||second.Child.TranslatePoint(new Point(),tiles)!=icon)throw new Exception("bottom marker");
+  FinishSort(true);UpdateLayout();
+  if(tiles.Children[1]!=first||second.BorderThickness!=new Thickness(0))throw new Exception("vertical drop");
+  moving=first;sorting=true;sourceIndex=1;Mark(Target(new Point(10,10)));UpdateLayout();
+  if(marker!=second||marker.BorderThickness!=new Thickness(0,3,0,0)||second.Child.TranslatePoint(new Point(),tiles).Y!=6)throw new Exception("top marker");
+  FinishSort(false);
+  if(tiles.Children[1]!=first||second.BorderThickness!=new Thickness(0)||second.Padding!=new Thickness(3,6,3,0))throw new Exception("cancel vertical drop");
+  tiles.Width=double.NaN;
   b=saved;RefreshTiles();UpdateLayout();
  }
 }

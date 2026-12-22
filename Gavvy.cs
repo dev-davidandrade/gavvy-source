@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -592,7 +592,7 @@ partial class PanelWindow:Window {
    Reposition();
    checkDisplayAt=DateTime.UtcNow.AddSeconds(3);
   };
-  FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");var root=new Grid{ClipToBounds=true};Content=root;root.Children.Add(surface);root.Children.Add(content);
+  FontFamily=new FontFamily(new Uri("pack://application:,,,/"),"./fonts/#Poppins, Segoe UI");var root=new Grid{ClipToBounds=true};Content=root;root.Children.Add(surface);root.Children.Add(content);
   content.Children.Add(header);
   var more=ButtonFor("⋯","Opções da caixa",Menu);
   var plus=ButtonFor("+","Adicionar arquivos",Pick);
@@ -817,12 +817,65 @@ partial class PanelWindow:Window {
  static TextBlock Label(string text,double size){
   return new TextBlock{Text=text,FontSize=size,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center};
  }
+ static readonly Lazy<Style> sliderStyle=new Lazy<Style>(()=>(Style)System.Windows.Markup.XamlReader.Parse(@"
+  <Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Slider'>
+   <Setter Property='VerticalAlignment' Value='Center'/>
+   <Setter Property='IsMoveToPointEnabled' Value='True'/>
+   <Setter Property='Cursor' Value='Hand'/>
+   <Setter Property='Template'><Setter.Value>
+    <ControlTemplate TargetType='Slider'>
+     <Grid Height='26' Background='Transparent'>
+      <Grid.Resources>
+       <ControlTemplate x:Key='Rail' TargetType='RepeatButton'>
+        <Grid Background='Transparent'><Border Margin='0,0,-9,0' Height='6' CornerRadius='3' Background='{TemplateBinding Background}'/></Grid>
+       </ControlTemplate>
+      </Grid.Resources>
+      <Border Height='6' Background='#333D56' CornerRadius='3'/>
+      <Track x:Name='PART_Track'>
+       <Track.DecreaseRepeatButton>
+        <RepeatButton Focusable='False' Command='Slider.DecreaseLarge' Template='{StaticResource Rail}'>
+         <RepeatButton.Background>
+          <LinearGradientBrush StartPoint='0,0' EndPoint='1,0'>
+           <GradientStop Offset='0' Color='#83DEFA'/>
+           <GradientStop Offset='.52' Color='#87ABFF'/>
+           <GradientStop Offset='1' Color='#A18AFF'/>
+          </LinearGradientBrush>
+         </RepeatButton.Background>
+        </RepeatButton>
+       </Track.DecreaseRepeatButton>
+       <Track.IncreaseRepeatButton>
+        <RepeatButton Focusable='False' Command='Slider.IncreaseLarge' Background='Transparent' Template='{StaticResource Rail}'/>
+       </Track.IncreaseRepeatButton>
+       <Track.Thumb>
+        <Thumb Width='22'>
+         <Thumb.Template><ControlTemplate TargetType='Thumb'>
+          <Grid Background='Transparent'>
+           <Ellipse Name='Halo' Width='22' Height='22' Fill='#6399DFFF' Opacity='0'/>
+           <Ellipse Name='Knob' Width='16' Height='16' Fill='#222944' Stroke='#C3CFFF' StrokeThickness='2'/>
+           <Ellipse Name='Core' Width='7' Height='7' Fill='#A18AFF'/>
+          </Grid>
+          <ControlTemplate.Triggers>
+           <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Halo' Property='Opacity' Value='.65'/><Setter TargetName='Knob' Property='Stroke' Value='#A0ECFF'/></Trigger>
+           <Trigger Property='IsDragging' Value='True'><Setter TargetName='Halo' Property='Opacity' Value='1'/><Setter TargetName='Core' Property='Fill' Value='#98EDFF'/></Trigger>
+          </ControlTemplate.Triggers>
+         </ControlTemplate></Thumb.Template>
+        </Thumb>
+       </Track.Thumb>
+      </Track>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.42'/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
+"));
  void SliderFor(StackPanel panel,string name,double min,double max,double value,string unit,Action<double> change){
   var row=new DockPanel{Margin=new Thickness(0,10,0,0),Height=26};
   var desc=Label(name,13);desc.Width=149;row.Children.Add(desc);
   var number=Label(value+unit,13);number.Foreground=Paint("#B6D6FF");number.Width=64;number.TextAlignment=TextAlignment.Right;
   DockPanel.SetDock(number,Dock.Right);row.Children.Add(number);
-  var slider=new Slider{Minimum=min,Maximum=max,Value=value,TickFrequency=max>200?20:1,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center,IsMoveToPointEnabled=true};
+  var slider=new Slider{Style=sliderStyle.Value,Minimum=min,Maximum=max,Value=value,TickFrequency=max>200?20:1,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center,IsMoveToPointEnabled=true};
   System.Windows.Automation.AutomationProperties.SetName(slider,name);
   slider.ValueChanged+=delegate{number.Text=slider.Value+unit;change(slider.Value);};
   row.Children.Add(slider);panel.Children.Add(row);

@@ -6,7 +6,8 @@ $net = "$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $compiler = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 if (!$compiler) {throw 'Instale o Inno Setup 6 para gerar o instalador.'}
 New-Item -ItemType Directory -Force -Path bin, ..\dist | Out-Null
-& "$net\csc.exe" /nologo /target:winexe /optimize+ /codepage:65001 /out:bin\Gavvy.exe /win32icon:..\Gavvy.ico /lib:"$net\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Windows.Forms.dll,System.Drawing.dll ..\Gavvy.cs ..\Gaveta.cs ..\Central.cs ..\Integracao.cs ..\Atualizacoes.cs
+& ../Fonts/Embed.ps1 "bin/Gavvy.g.resources"
+& "$net\csc.exe" /nologo /target:winexe "/resource:bin/Gavvy.g.resources,Gavvy.g.resources" /optimize+ /codepage:65001 /out:bin\Gavvy.exe /win32icon:..\Gavvy.ico /lib:"$net\WPF" /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Windows.Forms.dll,System.Drawing.dll ..\Gavvy.cs ..\Gaveta.cs ..\Central.cs ..\Integracao.cs ..\Atualizacoes.cs
 if ($LASTEXITCODE) {throw 'Falha ao compilar o aplicativo'}
 $test = Start-Process .\bin\Gavvy.exe -ArgumentList '--test' -PassThru -WindowStyle Hidden
 if (!$test.WaitForExit(30000) -or $test.ExitCode -ne 0) {throw 'Falha nos testes internos'}
